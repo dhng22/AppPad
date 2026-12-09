@@ -328,12 +328,12 @@ cmd-terminal-8 = 终端：聚焦第 8 个标签页
 cmd-terminal-9 = 终端：聚焦第 9 个标签页
 cmd-find-in-terminal = 终端：查找
 cmd-toggle-terminal-position = 终端：切换面板位置
-cmd-install-shell-command = Shell 命令：安装 winc 命令
-cmd-uninstall-shell-command = Shell 命令：卸载 winc 命令
-shell-command-installed = 已安装 winc 命令：{ $path }
-shell-command-installed-hint = 已安装 winc 命令：{ $path }。终端找不到该命令时，请将 { $dir } 加入 PATH。
-shell-command-uninstalled = 已卸载 winc 命令
-shell-command-not-installed = 尚未安装 winc 命令
+cmd-install-shell-command = Shell 命令：安装 apppad 命令
+cmd-uninstall-shell-command = Shell 命令：卸载 apppad 命令
+shell-command-installed = 已安装 apppad 命令：{ $path }
+shell-command-installed-hint = 已安装 apppad 命令：{ $path }。终端找不到该命令时，请将 { $dir } 加入 PATH。
+shell-command-uninstalled = 已卸载 apppad 命令
+shell-command-not-installed = 尚未安装 apppad 命令
 shell-command-occupied = { $path } 已被其他程序占用，未做修改
 shell-command-failed = 无法修改 { $path }：{ $error }
 cmd-maximize-terminal = 终端：最大化面板
@@ -368,28 +368,28 @@ cmd-one-off-no-new-window = 临时窗口无法新建窗口
 ## 命令行：用法说明和错误输出
 
 cmd-cli-usage =
-    用法：winc [选项] [文件或目录 ...]
+    用法：apppad [选项] [文件或目录 ...]
 
-      winc                  恢复上次打开的目录
-      winc .                打开当前目录
-      winc 文件:行[:列]     打开文件并转到指定行，也可写范围（文件:10-20）
-      winc 新文件           打开尚不存在的文件，保存时创建
-      winc ssh://主机/目录 [ssh://主机/文件:行[:列]]
+      apppad                  恢复上次打开的目录
+      apppad .                打开当前目录
+      apppad 文件:行[:列]     打开文件并转到指定行，也可写范围（文件:10-20）
+      apppad 新文件           打开尚不存在的文件，保存时创建
+      apppad ssh://主机/目录 [ssh://主机/文件:行[:列]]
                             打开远端主机上的目录和其中的文件（需要启用远程模块）
-      winc -                读取标准输入（例如 cargo build 2>&1 | winc -）
+      apppad -                读取标准输入（例如 cargo build 2>&1 | apppad -）
       -g, --goto 文件:行[:列]
                             与直接写「文件:行[:列]」相同，供以此写法调用编辑器的工具使用
       -d, --diff 文件1 文件2
-                            并排比较两个文件，可多次给出（例如 git difftool：winc -w -d "$LOCAL" "$REMOTE"）
+                            并排比较两个文件，可多次给出（例如 git difftool：apppad -w -d "$LOCAL" "$REMOTE"）
       -m, --merge 当前 对方 共同祖先 结果
-                            三路合并，在结果文件中解决冲突（例如 git mergetool：winc -w -m "$LOCAL" "$REMOTE" "$BASE" "$MERGED"）
-      -a, --add             将目录添加到当前窗口的项目中（例如 winc -a .）
-      -w, --wait            文件的标签页全部关闭后再退出（例如 git config core.editor "winc -w"）
-      -n, --new-instance    不复用正在运行的 Winc，启动新进程（例如在 Winc 的终端中运行开发版本）
+                            三路合并，在结果文件中解决冲突（例如 git mergetool：apppad -w -m "$LOCAL" "$REMOTE" "$BASE" "$MERGED"）
+      -a, --add             将目录添加到当前窗口的项目中（例如 apppad -a .）
+      -w, --wait            文件的标签页全部关闭后再退出（例如 git config core.editor "apppad -w"）
+      -n, --new-instance    不复用正在运行的 AppPad，启动新进程（例如在 AppPad 的终端中运行开发版本）
       -h, --help            显示帮助
       -v, --version         显示版本号
 cmd-cli-unknown-option = 无法识别的选项「{ $flag }」
-cmd-cli-bad-link = 无法打开链接「{ $link }」：应为 winc://file/ 加绝对路径
+cmd-cli-bad-link = 无法打开链接「{ $link }」：应为 apppad://file/ 加绝对路径
 cmd-cli-bad-ssh = 无法打开「{ $link }」：应为 ssh://[用户@]主机[:端口]/绝对路径
 cmd-cli-ssh-mixed = ssh:// 参数必须指向同一台主机，且不能与本机路径一起使用
 cmd-cli-ssh-one-off = --wait 和 - 不能用于 ssh:// 参数

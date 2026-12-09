@@ -132,6 +132,7 @@ fn sample() -> State {
                 }),
                 run: Some("后端".into()),
                 run_folder: Some(PathBuf::from("/tmp/extra")),
+                run_device: Some("emulator-5554".into()),
                 python: Some(PathBuf::from("/项目/.venv/bin/python")),
                 folders: vec![PathBuf::from("/tmp/extra"), PathBuf::from("/tmp/另一个")],
                 name: Some("后端组".into()),
@@ -208,6 +209,7 @@ fn sample() -> State {
                 terminal: None,
                 run: None,
                 run_folder: None,
+                run_device: None,
                 python: None,
                 folders: Vec::new(),
                 name: None,
@@ -804,6 +806,7 @@ fn sessions_are_kept_per_folder() {
         terminal: None,
         run: None,
         run_folder: None,
+        run_device: None,
         python: None,
         folders: Vec::new(),
         name: None,
@@ -920,7 +923,13 @@ fn save_to_writes_a_temp_file_then_renames() {
 #[test]
 fn state_path_is_separate_from_config() {
     let path = state_path().unwrap();
-    assert!(path.ends_with("winc/state.json"), "{}", path.display());
+    let dir = if cfg!(any(target_os = "macos", windows)) {
+        "AppPad"
+    } else {
+        "apppad"
+    };
+    let expected = std::path::Path::new(dir).join("state.json");
+    assert!(path.ends_with(&expected), "{}", path.display());
     assert_ne!(Some(path), crate::config_path());
 }
 

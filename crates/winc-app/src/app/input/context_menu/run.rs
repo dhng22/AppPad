@@ -647,6 +647,11 @@ impl App {
                 MenuCommand::RunEdit => self.edit_run_configs(),
                 _ => {}
             },
+            MenuTarget::RunDevices => {
+                if let MenuCommand::RunDevice(i) = command {
+                    self.select_run_device(i);
+                }
+            }
             MenuTarget::NewTab => match command {
                 MenuCommand::NewUntitled => self.new_file(),
                 MenuCommand::NewEditorTerminal => self.new_editor_terminal(None),

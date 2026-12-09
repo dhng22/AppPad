@@ -40,12 +40,23 @@ impl App {
                     tooltip: source.map(|s| winc_editor::display_path(&s.dir, None)),
                 }
             }
+            MenuCommand::RunDevice(i) => {
+                let device = self.run.devices.get(i);
+                MenuLabel {
+                    title: device.map(|d| d.name.clone()).unwrap_or_default(),
+                    subtitle: device.map(|d| d.detail.clone()),
+                    tooltip: None,
+                }
+            }
             MenuCommand::RunSelect(i) => {
                 let entry = self.run.list.get(i);
-                // 名字就是命令时不重复显示。
+                // 名字就是命令时不重复显示；平台命令显示模块，不显示调用脚本的命令行。
                 let subtitle = entry.and_then(|e| {
                     let c = &e.config;
-                    if self.config_running(e) {
+                    if e.target.is_some() {
+                        let module = c.env.iter().find(|(key, _)| key == "APPPAD_MODULE");
+                        module.map(|(_, module)| module.trim_start_matches(':').to_owned())
+                    } else if self.config_running(e) {
                         Some(t!(
                             "terminal-run-menu-running",
                             command = c.command.as_str()

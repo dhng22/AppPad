@@ -54,9 +54,9 @@ mod imp {
 }
 
 /// Git 的 HTTP(S) 凭据在系统凭据存储中所属的服务名，用户在系统的钥匙串工具中按此名称查找。
-const GIT: &str = "Winc Git";
+const GIT: &str = "AppPad Git";
 /// 远程连接的 SSH 登录密码所属的服务名，与 [`GIT`] 分开：关闭其中一类时只清除这一类。
-const SSH: &str = "Winc SSH";
+const SSH: &str = "AppPad SSH";
 
 /// 一份已保存的凭据。
 #[derive(Clone, PartialEq, Eq)]

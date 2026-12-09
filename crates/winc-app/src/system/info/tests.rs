@@ -48,7 +48,7 @@ fn the_desktop_names_the_environment_and_the_display_protocol() {
 fn the_report_starts_with_the_version_shown_in_about() {
     let report = report(None);
     let mut lines = report.lines();
-    let first = format!("Winc {}", crate::layout::version_label());
+    let first = format!("AppPad {}", crate::layout::version_label());
     assert_eq!(lines.next(), Some(first.as_str()));
     let system = lines.next().unwrap();
     if cfg!(target_os = "macos") {

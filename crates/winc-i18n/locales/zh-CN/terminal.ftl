@@ -12,13 +12,13 @@ terminal-module-disabled = 终端模块未启用
 
 ## 终端组件
 
-terminal-helper-missing = 未找到终端组件，请重新安装 Winc
+terminal-helper-missing = 未找到终端组件，请重新安装 AppPad
 terminal-helper-start-failed = 无法启动终端组件：{ $error }
 terminal-start-not-found = 未找到程序「{ $program }」
 terminal-start-failed = 无法启动「{ $program }」：{ $error }
 terminal-needs-conpty = 终端需要 Windows 10 1809 或更高版本
 terminal-helper-exited = 终端组件已退出
-terminal-helper-version-mismatch = 终端组件的版本与 Winc 不一致，请重新安装 Winc
+terminal-helper-version-mismatch = 终端组件的版本与 AppPad 不一致，请重新安装 AppPad
 terminal-process-exited = 进程已退出（退出码 { $code }）
 terminal-disconnected = 终端连接已断开
 terminal-preparing = 正在准备 { $host } 上的终端…
@@ -63,7 +63,7 @@ terminal-find-no-results = 无结果
 
 terminal-quit-confirm-one = 要退出并结束「{ $name }」吗？
 terminal-quit-confirm-many = 要退出并结束 { $count } 个正在运行的程序吗？
-terminal-quit-confirm-detail = 终端中仍有程序在运行，退出 Winc 将结束这些程序。
+terminal-quit-confirm-detail = 终端中仍有程序在运行，退出 AppPad 将结束这些程序。
 terminal-close-window-confirm-one = 要关闭窗口并结束「{ $name }」吗？
 terminal-close-window-confirm-many = 要关闭窗口并结束 { $count } 个正在运行的程序吗？
 terminal-close-window-confirm-detail = 此窗口的终端中仍有程序在运行，关闭窗口将结束这些程序。
@@ -93,9 +93,19 @@ terminal-image-saved-elsewhere = 剪贴板中的图片已存为：{ $path }
 terminal-shell-select = 选择 Shell
 terminal-run-select = 选择运行配置
 terminal-run-again = 重新运行
+terminal-run-stop-named = 停止「{ $name }」
+terminal-run-busy = 「{ $name }」正在运行：先停止它
+terminal-run-sync = 同步项目
+terminal-run-device = 设备：{ $name }
+terminal-run-device-none = 选择设备
+terminal-run-no-device = 没有可运行的设备：连接设备，或在设备菜单中启动模拟器
+terminal-run-no-devices = 没有找到可运行这个项目的应用的设备
+terminal-run-script-failed = 无法把 AppPad 的运行脚本写入设置目录
+terminal-run-confirm-targets = 构建并运行「{ $folder }」？
+terminal-run-confirm-targets-detail = AppPad 用项目自己的工具（Gradle、Xcode、npm）构建、运行和同步这个项目，它们会以你的用户权限运行项目中的构建脚本。只在信任这个项目时继续。AppPad 对这个项目的全部命令只问一次。
 terminal-run-confirm = 要运行「{ $name }」吗？
 terminal-run-confirm-detail = 此命令来自项目的 .winc/run.json，将以当前用户的权限执行。请仅在信任此项目时运行。
-terminal-run-confirm-detected = 此命令由 Winc 根据项目文件生成，将执行项目中的代码。请仅在信任此项目时运行。
+terminal-run-confirm-detected = 此命令由 AppPad 根据项目文件生成，将执行项目中的代码。请仅在信任此项目时运行。
 terminal-run-confirm-command = 命令：{ $command }
 terminal-run-confirm-cwd = 工作目录：{ $cwd }
 terminal-run-confirm-env = 环境变量：{ $variable }

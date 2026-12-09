@@ -49,7 +49,7 @@ fn the_server_is_deployed_and_carries_binary_content() {
         .unwrap()
         .as_nanos();
     let deployment = Deploy {
-        dir: "~/.winc-server-test".to_owned(),
+        dir: "~/.apppad-server-test".to_owned(),
         programs: vec![Program::with_content(
             format!("Windows-{}", std::env::consts::ARCH),
             format!("{nanos:x}"),

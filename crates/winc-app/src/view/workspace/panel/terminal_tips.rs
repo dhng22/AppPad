@@ -141,18 +141,32 @@ pub(super) fn header_tip(app: &App, hit: HeaderHit) -> Option<(Rect, String)> {
             use crate::app::terminal::run::RunButton;
             let rect = app.terminal_hovered_hit(hit)?;
             let label = match button {
+                // 有任务在运行时其他按钮不可用：说明在等哪个任务。
+                _ if app.run_config_running() && button != RunButton::Start => {
+                    let name = app
+                        .running_task()
+                        .map(|e| app.run.label(e))
+                        .unwrap_or_default();
+                    t!("terminal-run-busy", name = name.as_str())
+                }
                 RunButton::Menu => t!("terminal-run-select").to_owned(),
                 RunButton::Start if app.run.list.is_empty() => t!("terminal-run-add").to_owned(),
                 RunButton::Start if app.run_config_running() => {
-                    with_key(t!("terminal-run-again"), Some(Action::RunConfiguration))
+                    let name = app
+                        .running_task()
+                        .map(|e| app.run.label(e))
+                        .unwrap_or_default();
+                    let label = t!("terminal-run-stop-named", name = name.as_str());
+                    with_key(&label, Some(Action::StopConfiguration))
                 }
                 RunButton::Start => {
                     with_key(t!("cmd-run-configuration"), Some(Action::RunConfiguration))
                 }
-                RunButton::Stop => with_key(
-                    t!("cmd-stop-configuration"),
-                    Some(Action::StopConfiguration),
-                ),
+                RunButton::Sync => t!("terminal-run-sync").to_owned(),
+                RunButton::Device => match app.run.device() {
+                    Some(device) => t!("terminal-run-device", name = device.name.as_str()),
+                    None => t!("terminal-run-device-none").to_owned(),
+                },
             };
             Some((rect, label))
         }

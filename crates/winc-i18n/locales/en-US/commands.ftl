@@ -328,12 +328,12 @@ cmd-terminal-8 = Terminal: Focus Tab 8
 cmd-terminal-9 = Terminal: Focus Tab 9
 cmd-find-in-terminal = Terminal: Find
 cmd-toggle-terminal-position = Terminal: Toggle Panel Position
-cmd-install-shell-command = Shell Command: Install winc Command
-cmd-uninstall-shell-command = Shell Command: Uninstall winc Command
-shell-command-installed = Installed the winc command: { $path }
-shell-command-installed-hint = Installed the winc command: { $path }. If your terminal can’t find it, add { $dir } to PATH.
-shell-command-uninstalled = Uninstalled the winc command
-shell-command-not-installed = The winc command isn’t installed
+cmd-install-shell-command = Shell Command: Install apppad Command
+cmd-uninstall-shell-command = Shell Command: Uninstall apppad Command
+shell-command-installed = Installed the apppad command: { $path }
+shell-command-installed-hint = Installed the apppad command: { $path }. If your terminal can’t find it, add { $dir } to PATH.
+shell-command-uninstalled = Uninstalled the apppad command
+shell-command-not-installed = The apppad command isn’t installed
 shell-command-occupied = { $path } belongs to another program and wasn’t changed
 shell-command-failed = Couldn’t change { $path }: { $error }
 cmd-maximize-terminal = Terminal: Maximize Panel
@@ -368,28 +368,28 @@ cmd-one-off-no-new-window = Can’t open a new window from a temporary window
 ## Command line: usage and error output
 
 cmd-cli-usage =
-    Usage: winc [options] [files or folders ...]
+    Usage: apppad [options] [files or folders ...]
 
-      winc                  Restore the last opened folder
-      winc .                Open the current folder
-      winc file:line[:col]  Open a file and go to that line; a range also works (file:10-20)
-      winc new-file         Open a file that doesn’t exist yet; it’s created on save
-      winc ssh://host/folder [ssh://host/file:line[:col]]
+      apppad                  Restore the last opened folder
+      apppad .                Open the current folder
+      apppad file:line[:col]  Open a file and go to that line; a range also works (file:10-20)
+      apppad new-file         Open a file that doesn’t exist yet; it’s created on save
+      apppad ssh://host/folder [ssh://host/file:line[:col]]
                             Open a folder on a remote host and files in it (needs the Remote module)
-      winc -                Read standard input (e.g. cargo build 2>&1 | winc -)
+      apppad -                Read standard input (e.g. cargo build 2>&1 | apppad -)
       -g, --goto file:line[:col]
                             Same as file:line[:col], for tools that call the editor this way
       -d, --diff file1 file2
-                            Compare two files side by side; repeatable (e.g. git difftool: winc -w -d "$LOCAL" "$REMOTE")
+                            Compare two files side by side; repeatable (e.g. git difftool: apppad -w -d "$LOCAL" "$REMOTE")
       -m, --merge current incoming base result
-                            Three-way merge, resolving conflicts in the result file (e.g. git mergetool: winc -w -m "$LOCAL" "$REMOTE" "$BASE" "$MERGED")
-      -a, --add             Add folders to the current window’s project (e.g. winc -a .)
-      -w, --wait            Exit after all of the files’ tabs are closed (e.g. git config core.editor "winc -w")
-      -n, --new-instance    Start a separate process instead of handing off to the running Winc
+                            Three-way merge, resolving conflicts in the result file (e.g. git mergetool: apppad -w -m "$LOCAL" "$REMOTE" "$BASE" "$MERGED")
+      -a, --add             Add folders to the current window’s project (e.g. apppad -a .)
+      -w, --wait            Exit after all of the files’ tabs are closed (e.g. git config core.editor "apppad -w")
+      -n, --new-instance    Start a separate process instead of handing off to the running AppPad
       -h, --help            Show this help
       -v, --version         Show the version
 cmd-cli-unknown-option = Unrecognized option “{ $flag }”
-cmd-cli-bad-link = Can’t open the link “{ $link }”: expected winc://file/ followed by an absolute path
+cmd-cli-bad-link = Can’t open the link “{ $link }”: expected apppad://file/ followed by an absolute path
 cmd-cli-bad-ssh = Can’t open “{ $link }”: expected ssh://[user@]host[:port]/absolute-path
 cmd-cli-ssh-mixed = ssh:// arguments must all name the same host and can’t be mixed with local paths
 cmd-cli-ssh-one-off = --wait and - can’t be used with ssh:// arguments

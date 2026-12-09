@@ -231,15 +231,15 @@ fn the_launcher_flag_is_recorded_and_dropped_when_relaunching() {
     assert!(!args(&["a"]).unwrap().launcher);
 }
 
-/// `winc://file/<绝对路径>[:行[:列]]` 链接：百分号编码解码，忽略查询和片段，Windows 盘符路径去掉
+/// `apppad://file/<绝对路径>[:行[:列]]` 链接：百分号编码解码，忽略查询和片段，Windows 盘符路径去掉
 /// 开头的斜杠；没有盘符的 Windows 路径、编码不完整的链接报错，不当作文件名。
 #[test]
 fn winc_links_open_files_at_a_line() {
-    // 绝对路径：Windows 上带盘符，链接写作 `winc://file/C:/…`。
+    // 绝对路径：Windows 上带盘符，链接写作 `apppad://file/C:/…`。
     let (url, dir) = if cfg!(windows) {
-        ("winc://file/C:/no/such", "C:/no/such")
+        ("apppad://file/C:/no/such", "C:/no/such")
     } else {
-        ("winc://file/no/such", "/no/such")
+        ("apppad://file/no/such", "/no/such")
     };
     assert_eq!(
         link(&format!("{url}/a%20b.rs:12:3?windowId=1#x")),
@@ -248,24 +248,24 @@ fn winc_links_open_files_at_a_line() {
     // 路径末尾没有位置时，片段可以是行号锚点。
     let anchored = link(&format!("{url}/a.rs#L10-L20")).unwrap();
     assert_eq!(anchored.pos, lines(10, 20));
-    let upper = url.replacen("winc", "WINC", 1);
+    let upper = url.replacen("apppad", "APPPAD", 1);
     assert_eq!(
         link(&format!("{upper}/dir")),
         Some(at(&format!("{dir}/dir"), None, None))
     );
     if cfg!(windows) {
-        assert_eq!(link("winc://file/no/drive"), None);
+        assert_eq!(link("apppad://file/no/drive"), None);
     }
     for bad in [
-        "winc://file".to_owned(),
-        "winc://open/no/such/a.rs".to_owned(),
+        "apppad://file".to_owned(),
+        "apppad://open/no/such/a.rs".to_owned(),
         format!("{url}/%e4"),
         format!("{url}/%zz"),
         "vscode://file/no/such/a.rs".to_owned(),
         // 网络路径和设备路径：链接可以来自网页，不能让本机去连接别的主机。
-        "winc://file//host/share/a.rs".to_owned(),
-        "winc://file/%5C%5Chost%5Cshare%5Ca.rs".to_owned(),
-        "winc://file/%2F%2Fhost/share/a.rs".to_owned(),
+        "apppad://file//host/share/a.rs".to_owned(),
+        "apppad://file/%5C%5Chost%5Cshare%5Ca.rs".to_owned(),
+        "apppad://file/%2F%2Fhost/share/a.rs".to_owned(),
     ] {
         assert_eq!(link(&bad), None, "{bad}");
     }

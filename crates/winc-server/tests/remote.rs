@@ -1299,7 +1299,7 @@ fn over_ssh() {
     remote::disconnect(&target);
 
     // 部署：经登录 shell 运行引导命令，上传并启动服务进程；再次连接时直接启动。
-    let deploy = deployment("~/.winc-server/it's deployed", "0af3");
+    let deploy = deployment("~/.apppad-server/it's deployed", "0af3");
     for _ in 0..2 {
         let command = deploy.ssh_command(&target, BATCH).unwrap();
         remote::register(

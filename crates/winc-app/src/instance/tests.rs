@@ -352,3 +352,11 @@ fn launch_tokens_follow_the_window_system() {
     assert_eq!(x11.forwarded(), Some("x"));
     assert_eq!(x11.for_window(true), None);
 }
+
+/// 锁文件和套接字的名字与官方 Winc 的（`winc-…`）不同：两者可以同时运行，各自只转交给自己。
+#[test]
+fn private_files_do_not_collide_with_winc() {
+    let path = private_file("app", "lock").unwrap();
+    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(name, "apppad-test-app.lock");
+}

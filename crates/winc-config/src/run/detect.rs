@@ -374,6 +374,11 @@ fn maven(root: &Path) -> Vec<(String, String)> {
 }
 
 fn gradle(root: &Path) -> Vec<(String, String)> {
+    // 有应用模块的项目由平台命令运行（见 [`super::targets`]），`gradle build` 构建全部变体并运行
+    // lint 和测试，不像 IDE 里那样常用，不再列出。
+    if super::targets::has_gradle_apps(root) {
+        return Vec::new();
+    }
     let Some(build) = read(root, "build.gradle").or_else(|| read(root, "build.gradle.kts")) else {
         return Vec::new();
     };

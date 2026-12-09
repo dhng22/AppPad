@@ -241,3 +241,8 @@ pub fn play_scaled(frame: &mut Frame<'_>, center: (f32, f32), k: f32, color: Col
 pub fn stop(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     draw(frame, Icon::Stop, center, 13.0, RING_STROKE, color, clip);
 }
+
+/// 固定在终端标签栏上的运行配置的图标（图标集中的任意一个），与 [`play`]、[`stop`] 同样大小和线宽。
+pub fn run_icon(frame: &mut Frame<'_>, icon: Icon, center: (f32, f32), color: Color, clip: Rect) {
+    draw(frame, icon, center, 13.0, RING_STROKE, color, clip);
+}

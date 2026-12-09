@@ -58,9 +58,9 @@ settings-group-interface = Interface
 settings-group-links = Links
 settings-group-integration = System Integration
 settings-explorer-menu = Explorer Context Menu
-settings-explorer-menu-desc = Add an entry that opens files and folders in Winc to their context menus
+settings-explorer-menu-desc = Add an entry that opens files and folders in AppPad to their context menus
 settings-file-associations = Associate File Types
-settings-file-associations-desc = List Winc among the programs for source and text files
+settings-file-associations-desc = List AppPad among the programs for source and text files
 settings-group-settings-file = Settings File
 settings-export = Export Settings
 settings-export-desc = Save settings and shortcuts to a file for another device
@@ -276,7 +276,7 @@ settings-git-confirm-push = Confirm Before Pushing
 settings-git-staging-area = Staging Area Layout
 settings-git-combined-diff = Combined Diff View
 settings-git-scan-depth = Repository Search Depth
-settings-terminal-prompt = Winc Prompt
+settings-terminal-prompt = AppPad Prompt
 settings-terminal-shell-integration = Shell Integration
 settings-terminal-application-priority = Terminal Application Priority
 settings-terminal-option-as-meta = Meta Key
@@ -289,8 +289,8 @@ settings-key-matches-show = Show { $count }
 
 settings-auto-save-desc = Save changes when switching tabs, the terminal, or apps
 settings-hot-exit-desc = Quit without asking to save; restore unsaved changes on next launch
-settings-confirm-close-desc = Ask before closing a window or quitting Winc
-settings-quit-on-last-window-close-desc = Quit Winc when the last window closes instead of keeping it in the Dock
+settings-confirm-close-desc = Ask before closing a window or quitting AppPad
+settings-quit-on-last-window-close-desc = Quit AppPad when the last window closes instead of keeping it in the Dock
 settings-close-when-empty-desc = Close a window without a folder when its last tab is closed
 settings-restore-folder-desc = Reopen the last folder or files and their tabs on launch
 settings-new-file-on-startup-desc = Open a new file instead of the start page when nothing is restored
@@ -422,7 +422,7 @@ settings-release-notes-view = View
 settings-updates-off = In-app updates aren’t available in this build
 settings-updates-idle = Not checked yet
 settings-updates-checking = Checking for updates…
-settings-updates-latest = Winc is up to date
+settings-updates-latest = AppPad is up to date
 settings-updates-found = A new version is available: { $version }
 settings-updates-found-download = Version { $version } is available. Click Update in the status bar to open the downloads page
 settings-updates-found-pacman = Version { $version } is available. Run sudo pacman -Syu to update
@@ -431,11 +431,11 @@ settings-updates-failed = Couldn’t check for updates. Try again later.
 settings-updates-failed-because = Couldn’t check for updates: { $reason }
 settings-updates-downloading = Downloading { $version }: { $percent }%
 settings-updates-ready = { $platform ->
-    [windows] { $version } is downloaded. It installs when you restart or quit Winc.
-   *[other] { $version } is installed. Restart Winc to use it.
+    [windows] { $version } is downloaded. It installs when you restart or quit AppPad.
+   *[other] { $version } is installed. Restart AppPad to use it.
 }
 settings-updates-install-failed = Couldn’t install the update: { $error }
-settings-updates-error-location = Couldn’t tell where Winc is installed
+settings-updates-error-location = Couldn’t tell where AppPad is installed
 settings-updates-error-write = Couldn’t write to “{ $path }”: { $error }
 settings-updates-error-tool = Couldn’t run curl or wget: { $error }
 settings-updates-error-size = The download has the wrong size ({ $expected } bytes expected, { $actual } received)
@@ -519,16 +519,16 @@ settings-theme-used-when-light = This theme is used when the system appearance i
 
 ## Theme names.
 
-settings-theme-name-winc-day = Winc Daylight
-settings-theme-name-winc-paper = Winc Rice Paper
+settings-theme-name-winc-day = AppPad Daylight
+settings-theme-name-winc-paper = AppPad Rice Paper
 settings-theme-name-sky = Clear Sky
 settings-theme-name-paper = Plain Paper
 settings-theme-name-vermilion = Vermilion
 settings-theme-name-mist = Morning Mist
 settings-theme-name-veil-snow = Snow Veil
 settings-theme-name-veil-linen = Linen Veil
-settings-theme-name-winc-night = Winc Night Flight
-settings-theme-name-winc-slate = Winc Distant Hills
+settings-theme-name-winc-night = AppPad Night Flight
+settings-theme-name-winc-slate = AppPad Distant Hills
 settings-theme-name-ink = Ink Blue
 settings-theme-name-ember = Ember
 settings-theme-name-midnight = Midnight

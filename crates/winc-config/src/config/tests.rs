@@ -984,7 +984,14 @@ fn configs_are_read_as_jsonc_and_comments_are_kept_aside_when_writing() {
 #[test]
 fn config_path_lands_in_the_platform_directory() {
     let path = config_path().expect("总能算出配置路径");
-    assert!(path.ends_with("winc/config.json"), "{}", path.display());
+    // 目录名与官方 Winc 的 `winc` 不同，两者可以同时安装。
+    let dir = if cfg!(any(target_os = "macos", windows)) {
+        "AppPad"
+    } else {
+        "apppad"
+    };
+    let expected = std::path::Path::new(dir).join("config.json");
+    assert!(path.ends_with(&expected), "{}", path.display());
     assert_eq!(themes_dir(), Some(path.with_file_name("themes")));
 
     if cfg!(target_os = "macos") {

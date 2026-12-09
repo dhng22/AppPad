@@ -225,6 +225,8 @@ pub struct Session {
     pub run: Option<String>,
     /// 选中的运行配置所属的附加目录；在打开的目录中时为 `None`。
     pub run_folder: Option<PathBuf>,
+    /// 选中的运行设备的标识（见 [`crate::targets::devices::Device::id`]）；没有选过时为 `None`。
+    pub run_device: Option<String>,
     /// 用户为这组目录选择的 Python 解释器（可执行文件）；`None` 时按项目自动选择。
     pub python: Option<PathBuf>,
     /// 附加的目录，按添加的顺序。
@@ -1081,12 +1083,12 @@ pub(crate) fn user_state_dir() -> Option<PathBuf> {
         std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .or_else(home)
-            .map(|dir| dir.join("winc"))
+            .map(|dir| dir.join(crate::files::APP_DIR))
     } else {
         std::env::var_os("XDG_STATE_HOME")
             .map(PathBuf::from)
             .or_else(|| home().map(|home| home.join(".local").join("state")))
-            .map(|dir| dir.join("winc"))
+            .map(|dir| dir.join(crate::files::APP_DIR))
     }
 }
 

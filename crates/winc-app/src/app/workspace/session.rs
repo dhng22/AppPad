@@ -351,9 +351,9 @@ impl App {
         self.restore_aux_session(session.as_ref().and_then(|s| s.aux.as_ref()));
         let run = session
             .as_ref()
-            .map(|s| (s.run.clone(), s.run_folder.clone()));
-        let (run, folder) = run.unwrap_or_default();
-        self.switch_run_configs(run, folder);
+            .map(|s| (s.run.clone(), s.run_folder.clone(), s.run_device.clone()));
+        let (run, folder, device) = run.unwrap_or_default();
+        self.switch_run_configs(run, folder, device);
 
         self.relayout();
         self.clamp_scroll();
@@ -615,6 +615,7 @@ impl App {
         let terminal = self.terminal_session_with_tabs(&slots);
         let aux = self.aux_session();
         let (run, run_folder) = self.session_run();
+        let run_device = self.session_run_device();
         let mut folders = self.extra_folders();
         let workspace = self.editor.workspace.as_ref();
         let mut project = workspace.and_then(|ws| ws.project().map(Path::to_path_buf));
@@ -664,6 +665,7 @@ impl App {
                 terminal,
                 run,
                 run_folder,
+                run_device,
                 python,
                 folders,
                 name,

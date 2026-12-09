@@ -26,6 +26,7 @@ pub use project::{
     PROJECT_EXTENSION, PROJECT_EXTENSIONS, ProjectError, ProjectFolder, ProjectKind, idea_folders,
     is_project_file, parse_project, project_kind, read_project, write_project,
 };
+pub use run::targets;
 pub use run::{
     RunConfig, affects_detected_configs, create_run_configs, detected_run_configs,
     load_run_configs, python_tool, run_configs_path,

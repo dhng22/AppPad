@@ -1,4 +1,4 @@
-//! 打包（`cargo xtask dmg`）：macOS 的 winc.app 和安装用的 dmg，含应用图标、dmg 窗口的背景和布局。
+//! 打包（`cargo xtask dmg`）：macOS 的 AppPad.app 和安装用的 dmg，含应用图标、dmg 窗口的背景和布局。
 
 use std::fs::File;
 use std::io::BufWriter;
@@ -13,16 +13,25 @@ mod finder;
 
 /// 应用的标识。
 ///
-/// 系统按这个标识区分应用（权限、默认打开方式、Launch Services）。
-const BUNDLE_ID: &str = "com.deeix.winc";
+/// 系统按这个标识区分应用（权限、默认打开方式、Launch Services）。与官方 Winc 的
+/// `com.deeix.winc` 不同，两者可以同时安装、同时运行，各有各的偏好设置和权限。
+const BUNDLE_ID: &str = "com.dhng22.apppad";
 
 /// 应用的显示名：菜单栏、访达、程序坞、「打开方式」和更新窗口里写的名字，也是 dmg 的卷名。
 ///
-/// 应用包（`winc.app`）、可执行文件和命令行命令仍是小写的 `winc`；访达按 `CFBundleDisplayName`
-/// 显示应用的名字，不显示包名。
-const APP_NAME: &str = "Winc";
+/// 应用包是 [`BUNDLE_DIR`]，包内的可执行文件仍是小写的 `winc`（`Contents/MacOS/winc`），命令行
+/// 命令是 `apppad`；访达按 `CFBundleDisplayName` 显示应用的名字，不显示包名。
+const APP_NAME: &str = "AppPad";
 
-/// 构建 release，组成临时签名（ad-hoc）的 `target/release/bundle/winc.app`，返回路径和版本号。
+/// 应用包的文件夹名：构建出的 `target/release/bundle/AppPad.app`、dmg 中的应用和装到「应用程序」
+/// 文件夹后的名字。与官方 Winc 的 `winc.app` 不同，两者可以并排放在「应用程序」文件夹中。
+const BUNDLE_DIR: &str = "AppPad.app";
+
+/// 本应用登记的链接协议（`apppad://`），与官方 Winc 的 `winc://` 不同；与 `winc-app` 的
+/// `cli::LINK_SCHEME` 一致。
+const URL_SCHEME: &str = "apppad";
+
+/// 构建 release，组成临时签名（ad-hoc）的 `target/release/bundle/AppPad.app`，返回路径和版本号。
 ///
 /// 应用包里有主程序、终端的辅助进程 `winc-pty`、`Sparkle.framework` 和图标。`target` 是 Rust 的
 /// 目标（`aarch64-apple-darwin` 或 `x86_64-apple-darwin`，在 Apple 芯片上交叉编译 Intel 版），
@@ -58,7 +67,7 @@ pub fn app(target: Option<&str>, prebuilt: bool) -> Result<(PathBuf, String), St
     );
     let bundle = built.join("bundle");
     let version = winc_version::VERSION;
-    let app = bundle.join("winc.app");
+    let app = bundle.join(BUNDLE_DIR);
     let _ = std::fs::remove_dir_all(&bundle);
     let contents = app.join("Contents");
     std::fs::create_dir_all(contents.join("MacOS")).map_err(io)?;
@@ -182,16 +191,16 @@ const ICON_SIZE: f64 = 128.0;
 /// 图标下面名字的字号（点）。
 #[cfg(unix)]
 const TEXT_SIZE: f64 = 12.0;
-/// winc.app 的图标中心（内容区坐标，点）。
+/// AppPad.app 的图标中心（内容区坐标，点）。
 ///
 /// 比内容区的正中稍高，连同下面的名字整体在视觉上居中。
 const APP_AT: (u32, u32) = (160, 186);
 /// 「应用程序」替身的图标中心；背景上的箭头画在两个图标正中间。
 const APPLICATIONS_AT: (u32, u32) = (480, 186);
-/// 构建 release 版 `winc.app` 和 `.dmg`，只在 macOS 上可用。
+/// 构建 release 版 `AppPad.app` 和 `.dmg`，只在 macOS 上可用。
 ///
 /// 签名是本机临时签名（ad-hoc），没有公证，从网上下载的副本首次打开需要用户放行。`signed` 是
-/// 已经用 Developer ID 签好名的 winc.app：给出时不构建、不重新签名，校验后原样装进 dmg。
+/// 已经用 Developer ID 签好名的 AppPad.app：给出时不构建、不重新签名，校验后原样装进 dmg。
 ///
 /// # Errors
 ///
@@ -267,7 +276,7 @@ pub fn dmg(signed: Option<&Path>, output: Option<&Path>) -> Result<(), String> {
         .arg(&writable))?;
 
     let image = output.map_or_else(
-        || release.join(format!("winc-{version}-{arch}.dmg")),
+        || release.join(format!("apppad-{version}-{arch}.dmg")),
         Path::to_path_buf,
     );
     if let Some(parent) = image.parent() {
@@ -320,7 +329,7 @@ fn fill_volume(volume: &Path, app: &Path, background: &Path, icon: &Path) -> Res
 
     let io = |e: std::io::Error| e.to_string();
     // `ditto` 原样保留签名和扩展属性。
-    run(Command::new("ditto").arg(app).arg(volume.join("winc.app")))?;
+    run(Command::new("ditto").arg(app).arg(volume.join(BUNDLE_DIR)))?;
     std::os::unix::fs::symlink("/Applications", volume.join("Applications")).map_err(io)?;
     let hidden = volume.join(".background");
     std::fs::create_dir(&hidden).map_err(io)?;
@@ -330,10 +339,10 @@ fn fill_volume(volume: &Path, app: &Path, background: &Path, icon: &Path) -> Res
     let volume_icon = volume.join(".VolumeIcon.icns");
     std::fs::copy(icon, &volume_icon).map_err(io)?;
     // 卷根目录的 `.metadata_never_index` 使聚焦（Spotlight）不为挂载后的卷建立索引，卷中的
-    // winc.app 不会经由索引登记为应用，「打开方式」等列表中不出现安装包内的副本。
+    // AppPad.app 不会经由索引登记为应用，「打开方式」等列表中不出现安装包内的副本。
     let never_index = volume.join(".metadata_never_index");
     std::fs::write(&never_index, b"").map_err(io)?;
-    // 不给 winc.app 设「隐藏扩展名」：该标志存在包根目录的文件信息里，装到「应用程序」以后
+    // 不给 AppPad.app 设「隐藏扩展名」：该标志存在包根目录的文件信息里，装到「应用程序」以后
     // `codesign --verify --strict` 会把这个标志当成多余的附加数据而判定签名无效。
     set_finder_flags(volume, HAS_CUSTOM_ICON)?;
     // 打开「显示隐藏文件」后仍不显示 `.background`、`.VolumeIcon.icns` 和
@@ -392,7 +401,7 @@ fn fill_volume(volume: &Path, app: &Path, background: &Path, icon: &Path) -> Res
         // 用图标视图打开。
         root(b"vstl", Value::Type(*b"icnv")),
         root(b"vSrn", Value::Long(1)),
-        Record::icon_at("winc.app", APP_AT),
+        Record::icon_at(BUNDLE_DIR, APP_AT),
         Record::icon_at("Applications", APPLICATIONS_AT),
     ])?;
     std::fs::write(volume.join(".DS_Store"), store).map_err(io)?;
@@ -548,7 +557,7 @@ pub(crate) const ICON_TILE: f32 = 920.0;
 pub(crate) const MACOS_ICON_TILE: f32 = 824.0;
 
 /// `.icns` 的文件名（不含扩展名），也是 `Info.plist` 中 `CFBundleIconFile` 的值。
-const ICON_NAME: &str = "winc";
+const ICON_NAME: &str = "apppad";
 
 /// `iconutil` 要求的图标尺寸：（文件名中的尺寸，倍率）。
 ///
@@ -668,11 +677,11 @@ fn write_png(path: &Path, pixels: &winc_preview::image::Pixels) -> Result<(), St
 }
 
 /// 访达「服务」菜单中的服务名，也是 `ServicesMenu.strings` 中各语言译文的键。
-const SERVICE_TITLE: &str = "Open in Winc";
+const SERVICE_TITLE: &str = "Open in AppPad";
 
 /// 写入各语言的服务名（`<语言>.lproj/ServicesMenu.strings`），系统按用户的首选语言显示。
 fn write_services_menu(resources: &Path) -> Result<(), String> {
-    for (language, title) in [("en", SERVICE_TITLE), ("zh-Hans", "在 Winc 中打开")] {
+    for (language, title) in [("en", SERVICE_TITLE), ("zh-Hans", "在 AppPad 中打开")] {
         let dir = resources.join(format!("{language}.lproj"));
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}：{e}", dir.display()))?;
         let file = dir.join("ServicesMenu.strings");
@@ -899,15 +908,16 @@ const TEXT_EXTENSIONS: &[&str] = &[
     "zsh",
 ];
 
-/// Winc 的项目文件（`.winc-project`）的系统类型，由本应用声明（见 [`exported_types`]）。
-const PROJECT_TYPE: &str = "com.deeix.winc.project";
+/// 项目文件（`.winc-project`）的系统类型，由本应用声明（见 [`exported_types`]）；与官方 Winc 的
+/// `com.deeix.winc.project` 不同。
+const PROJECT_TYPE: &str = "com.dhng22.apppad.project";
 
-/// 生成 `UTExportedTypeDeclarations` 的各项：Winc 的项目文件，遵从 `public.json`。
+/// 生成 `UTExportedTypeDeclarations` 的各项：项目文件，遵从 `public.json`。
 fn exported_types() -> String {
     format!(
         "\t\t<dict>\n\
          \t\t\t<key>UTTypeIdentifier</key>\n\t\t\t<string>{PROJECT_TYPE}</string>\n\
-         \t\t\t<key>UTTypeDescription</key>\n\t\t\t<string>Winc Project</string>\n\
+         \t\t\t<key>UTTypeDescription</key>\n\t\t\t<string>AppPad Project</string>\n\
          \t\t\t<key>UTTypeIconFile</key>\n\t\t\t<string>{PROJECT_ICON}</string>\n\
          \t\t\t<key>UTTypeConformsTo</key>\n\t\t\t<array>\n\
          \t\t\t\t<string>public.json</string>\n\t\t\t</array>\n\
@@ -921,9 +931,9 @@ fn exported_types() -> String {
 
 /// 生成 `CFBundleDocumentTypes` 的各项，访达的「打开方式」只列出声明了具体类型的应用。
 ///
-/// 文本按系统类型和扩展名各声明一次（系统不认识的扩展名没有类型），另有 Winc 能预览的
+/// 文本按系统类型和扩展名各声明一次（系统不认识的扩展名没有类型），另有本应用能预览的
 /// PDF、EPUB。任意文件（`public.data`）只为能拖到程序坞的图标上。按扩展名的一项等级是
-/// `Default`，Winc 的项目文件是 `Owner`，其余是 `Alternate`。
+/// `Default`，项目文件是 `Owner`，其余是 `Alternate`。
 fn document_types() -> String {
     let text = ["public.plain-text", "public.text"];
     let documents = ["com.adobe.pdf", "org.idpf.epub-container"];
@@ -940,7 +950,8 @@ fn document_types() -> String {
         document_type("Document", "Viewer", "Alternate", types, &documents),
         document_type("Document", "Editor", "Alternate", types, &["public.data"]),
         document_type("Folder", "Editor", "Alternate", types, &["public.folder"]),
-        document_type("Winc Project", "Editor", "Owner", types, &[PROJECT_TYPE]).icon(PROJECT_ICON),
+        document_type("AppPad Project", "Editor", "Owner", types, &[PROJECT_TYPE])
+            .icon(PROJECT_ICON),
     ]
     .iter()
     .map(DocumentType::plist)
@@ -1006,10 +1017,10 @@ fn document_type<'a>(
 
 /// 生成 `Info.plist`；`arch` 是应用的架构（`arm64` 或 `x86_64`），决定请求哪一份 appcast。
 ///
-/// `CFBundleDocumentTypes` 见 [`document_types`]；`CFBundleURLTypes` 声明 `winc://` 链接。
-/// `NSServices` 声明一项服务「在 Winc 中打开」（见 [`SERVICE_TITLE`]），只针对文本文件
-/// （`public.text`）和文件夹，由应用委托处理，声明了 `NSRequiredContext`，安装后即启用；不安装
-/// 扩展，也不修改任何文件类型的默认打开方式。
+/// `CFBundleDocumentTypes` 见 [`document_types`]；`CFBundleURLTypes` 声明 `apppad://` 链接（见
+/// [`URL_SCHEME`]）。`NSServices` 声明一项服务「在 AppPad 中打开」（见 [`SERVICE_TITLE`]），只针对
+/// 文本文件（`public.text`）和文件夹，由应用委托处理，声明了 `NSRequiredContext`，安装后即启用；
+/// 不安装扩展，也不修改任何文件类型的默认打开方式。
 fn info_plist(version: &str, updates: &sparkle::UpdateConfig, arch: &str) -> String {
     let updates = updates.plist_entries(arch);
     let types = document_types();
@@ -1032,7 +1043,7 @@ fn info_plist(version: &str, updates: &sparkle::UpdateConfig, arch: &str) -> Str
 			<string>{BUNDLE_ID}</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>winc</string>
+				<string>{URL_SCHEME}</string>
 			</array>
 		</dict>
 	</array>

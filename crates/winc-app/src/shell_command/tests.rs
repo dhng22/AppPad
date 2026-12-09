@@ -11,11 +11,11 @@ fn sandbox() -> (std::path::PathBuf, Placement) {
     let serial = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("winc-shell-{}-{serial}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("Winc.app/Contents/MacOS/winc");
+    let target = dir.join("AppPad.app/Contents/MacOS/winc");
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, "").unwrap();
     let placement = Placement {
-        link: dir.join("bin/winc"),
+        link: dir.join("bin/apppad"),
         target,
     };
     (dir, placement)
@@ -23,9 +23,10 @@ fn sandbox() -> (std::path::PathBuf, Placement) {
 
 #[test]
 fn only_the_app_bundle_gets_a_link_on_macos() {
-    let bundled = Path::new("/Applications/My Apps/winc.app/Contents/MacOS/winc");
+    let bundled = Path::new("/Applications/My Apps/AppPad.app/Contents/MacOS/winc");
     let placement = macos_placement(bundled).unwrap();
-    assert_eq!(placement.link, Path::new("/usr/local/bin/winc"));
+    // 命令名与官方 Winc 的 `/usr/local/bin/winc` 不同。
+    assert_eq!(placement.link, Path::new("/usr/local/bin/apppad"));
     assert_eq!(placement.target, bundled);
     // 开发构建不在应用包内。
     assert_eq!(macos_placement(Path::new("/repo/target/debug/winc")), None);
@@ -36,7 +37,7 @@ fn only_the_app_bundle_gets_a_link_on_macos() {
 fn the_appimage_links_into_the_home_directory() {
     let placement =
         appimage_placement(Path::new("/opt/winc.AppImage"), Path::new("/home/a")).unwrap();
-    assert_eq!(placement.link, Path::new("/home/a/.local/bin/winc"));
+    assert_eq!(placement.link, Path::new("/home/a/.local/bin/apppad"));
     assert_eq!(placement.target, Path::new("/opt/winc.AppImage"));
     assert_eq!(
         appimage_placement(Path::new("winc"), Path::new("/home/a")),
@@ -52,11 +53,11 @@ fn install_creates_the_directory_and_replaces_its_own_link() {
         std::fs::read_link(&placement.link).unwrap(),
         placement.target
     );
-    assert!(!placement.link.with_file_name(".winc.tmp").exists());
+    assert!(!placement.link.with_file_name(".apppad.tmp").exists());
 
     // 应用移动后再次安装：指向旧位置的链接被替换。
     std::fs::remove_file(&placement.link).unwrap();
-    let old = dir.join("Old.app/Contents/MacOS/winc");
+    let old = dir.join("Old/AppPad.app/Contents/MacOS/winc");
     std::os::unix::fs::symlink(&old, &placement.link).unwrap();
     assert_eq!(install(&placement), Outcome::Installed);
     assert_eq!(
@@ -85,6 +86,36 @@ fn another_program_at_the_link_is_left_alone() {
     assert_eq!(install(&placement), Outcome::Occupied);
     assert_eq!(uninstall(&placement), Outcome::Occupied);
     assert_eq!(std::fs::read_link(&placement.link).unwrap(), other);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// 指向官方 Winc（`winc.app`）的链接属于官方 Winc，不替换也不移除；另一处仍然存在的 AppPad
+/// 应用包的链接是本程序的，可以替换。
+#[test]
+fn links_into_the_official_winc_are_left_alone() {
+    let (dir, placement) = sandbox();
+    std::fs::create_dir_all(placement.link.parent().unwrap()).unwrap();
+    let program = |bundle: &str| {
+        let path = dir.join(bundle).join("Contents/MacOS/winc");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "").unwrap();
+        path
+    };
+
+    let winc = program("Applications/winc.app");
+    std::os::unix::fs::symlink(&winc, &placement.link).unwrap();
+    assert_eq!(install(&placement), Outcome::Occupied);
+    assert_eq!(uninstall(&placement), Outcome::Occupied);
+    assert_eq!(std::fs::read_link(&placement.link).unwrap(), winc);
+    std::fs::remove_file(&placement.link).unwrap();
+
+    let copy = program("Downloads/AppPad.app");
+    std::os::unix::fs::symlink(&copy, &placement.link).unwrap();
+    assert_eq!(install(&placement), Outcome::Installed);
+    assert_eq!(
+        std::fs::read_link(&placement.link).unwrap(),
+        placement.target
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -119,18 +150,18 @@ fn a_read_only_directory_asks_for_authorization() {
 #[test]
 fn the_authorized_script_quotes_paths() {
     let placement = Placement {
-        link: "/usr/local/bin/winc".into(),
-        target: "/Applications/Bob's \"Apps\"/winc.app/Contents/MacOS/winc".into(),
+        link: "/usr/local/bin/apppad".into(),
+        target: "/Applications/Bob's \"Apps\"/AppPad.app/Contents/MacOS/winc".into(),
     };
     let command = authorized_command(&placement, true);
     assert_eq!(
         command,
         "/bin/mkdir -p /usr/local/bin && /bin/ln -sfn \
-         '/Applications/Bob'\\''s \"Apps\"/winc.app/Contents/MacOS/winc' /usr/local/bin/winc"
+         '/Applications/Bob'\\''s \"Apps\"/AppPad.app/Contents/MacOS/winc' /usr/local/bin/apppad"
     );
     assert_eq!(
         authorized_command(&placement, false),
-        "/bin/rm -f /usr/local/bin/winc"
+        "/bin/rm -f /usr/local/bin/apppad"
     );
     // AppleScript 字符串内的反斜杠和双引号要转义。
     assert_eq!(
@@ -281,7 +312,7 @@ fn a_failed_install_leaves_no_temporary_link() {
     std::fs::set_permissions(bin, std::fs::Permissions::from_mode(0o555)).unwrap();
     let _ = install(&placement);
     std::fs::set_permissions(bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(std::fs::symlink_metadata(placement.link.with_file_name(".winc.tmp")).is_err());
+    assert!(std::fs::symlink_metadata(placement.link.with_file_name(".apppad.tmp")).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

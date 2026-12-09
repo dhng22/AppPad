@@ -1,4 +1,7 @@
-//! 命令行入口：让 `winc .` 在终端里可用。
+//! 命令行入口：让 `apppad .` 在终端里可用。
+//!
+//! 命令名是 `apppad`，与官方 Winc 的 `winc` 分开：两者同时安装时各自的命令指向各自的应用，
+//! 安装、卸载本程序的命令不会改动官方 Winc 的链接。
 //!
 //! Windows 安装包和 deb 包已经把 `winc` 加入 `PATH`。macOS 的程序位于 `.app` 内，AppImage 没有固定
 //! 路径，由用户执行命令后创建符号链接（[`placement`]）。启动时不自动安装：写入系统目录必须由用户
@@ -52,6 +55,15 @@ pub(crate) struct Done {
     pub outcome: Option<Outcome>,
 }
 
+/// 本程序的应用包的文件夹名（`/Applications/AppPad.app`）。只有指向这种应用包内的链接才算本程序
+/// 创建的（见 [`is_ours`]），官方 Winc 的 `winc.app` 不算。
+#[cfg(unix)]
+pub(crate) const BUNDLE_NAME: &str = "AppPad.app";
+
+/// 命令行命令（符号链接）的文件名，与官方 Winc 的 `winc` 不同。
+#[cfg(any(target_os = "macos", target_os = "linux", all(test, unix)))]
+const COMMAND: &str = "apppad";
+
 /// 返回当前运行方式下要创建的链接；Windows、deb 包和开发构建无需安装，返回 `None`。
 pub(crate) fn placement() -> Option<Placement> {
     #[cfg(target_os = "macos")]
@@ -70,13 +82,13 @@ pub(crate) fn placement() -> Option<Placement> {
     }
 }
 
-/// macOS：程序位于 `.app` 内时链接到 `/usr/local/bin/winc`，该目录在系统默认的 `PATH`
+/// macOS：程序位于 `.app` 内时链接到 `/usr/local/bin/apppad`，该目录在系统默认的 `PATH`
 /// （`/etc/paths`）中。
 #[cfg(any(target_os = "macos", all(test, unix)))]
 fn macos_placement(exe: &std::path::Path) -> Option<Placement> {
     bundle_of(exe)?;
     Some(Placement {
-        link: "/usr/local/bin/winc".into(),
+        link: std::path::Path::new("/usr/local/bin").join(COMMAND),
         target: exe.to_path_buf(),
     })
 }
@@ -111,27 +123,33 @@ pub(crate) fn current_appimage() -> Option<std::path::PathBuf> {
     appimage_of(&exe, appdir.as_deref(), appimage.as_deref())
 }
 
-/// AppImage：链接到用户目录的 `~/.local/bin/winc`（XDG 约定的用户可执行文件目录），不需要授权。
+/// AppImage：链接到用户目录的 `~/.local/bin/apppad`（XDG 约定的用户可执行文件目录），不需要授权。
 #[cfg(any(target_os = "linux", all(test, unix)))]
 fn appimage_placement(appimage: &std::path::Path, home: &std::path::Path) -> Option<Placement> {
     (appimage.is_absolute() && home.is_absolute()).then(|| Placement {
-        link: home.join(".local/bin/winc"),
+        link: home.join(".local/bin").join(COMMAND),
         target: appimage.to_path_buf(),
     })
 }
 
-/// 链接指向的 `found` 是否由 winc 创建；只有这种链接可以替换或移除。
+/// 链接指向的 `found` 是否由本程序创建；只有这种链接可以替换或移除。
 ///
-/// winc 创建的链接都指向绝对路径，相对路径的链接一定属于其他程序。目标已不存在的绝对路径链接同样
-/// 视为可替换，这类链接是应用移动后的遗留。
+/// 本程序创建的链接都指向绝对路径，相对路径的链接一定属于其他程序。应用包内的程序只认
+/// [`BUNDLE_NAME`] 的应用包：指向官方 Winc（`winc.app`）的链接属于官方 Winc，不替换也不移除。
+/// 目标已不存在的绝对路径链接同样视为可替换，这类链接是应用移动后的遗留。
 #[cfg(unix)]
 fn is_ours(placement: &Placement, found: &std::path::Path) -> bool {
-    let bundled = found.ends_with("Contents/MacOS/winc");
+    let bundle = found
+        .ancestors()
+        .nth(3)
+        .and_then(std::path::Path::file_name);
+    let bundled =
+        found.ends_with("Contents/MacOS/winc") && bundle.is_some_and(|name| name == BUNDLE_NAME);
     let appimage = found.extension().is_some_and(|e| e == "AppImage");
     found.is_absolute() && (found == placement.target || bundled || appimage || !found.exists())
 }
 
-/// 创建链接；已有 winc 创建的链接时替换。先创建临时链接再改名，失败时原链接不受影响。
+/// 创建链接；已有本程序创建的链接时替换。先创建临时链接再改名，失败时原链接不受影响。
 #[cfg(unix)]
 pub(crate) fn install(placement: &Placement) -> Outcome {
     let link = &placement.link;
@@ -143,7 +161,7 @@ pub(crate) fn install(placement: &Placement) -> Outcome {
         Ok(_) => return Outcome::Occupied,
         Err(_) => {}
     }
-    let temporary = link.with_file_name(".winc.tmp");
+    let temporary = link.with_file_name(".apppad.tmp");
     let create = || {
         if let Some(dir) = link.parent() {
             std::fs::create_dir_all(dir)?;
@@ -161,7 +179,7 @@ pub(crate) fn install(placement: &Placement) -> Outcome {
     }
 }
 
-/// 移除链接；只移除 winc 创建的链接。
+/// 移除链接；只移除本程序创建的链接。
 #[cfg(unix)]
 pub(crate) fn uninstall(placement: &Placement) -> Outcome {
     let link = &placement.link;

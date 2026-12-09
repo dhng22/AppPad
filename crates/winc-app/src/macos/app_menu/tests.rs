@@ -102,7 +102,7 @@ fn opened_urls_reach_the_handler_as_targets() {
     assert!(add_open_urls(class, open_urls));
     assert!(!add_open_urls(class, open_urls));
 
-    // 一个文件、一个带空格的目录、一个 `winc://` 链接、一个其他网址（跳过）。
+    // 一个文件、一个带空格的目录、一个 `apppad://` 链接、一个其他网址（跳过）。
     let file = super::super::files::file_url(Path::new("/tmp/a.txt"), false).unwrap();
     let dir = super::super::files::file_url(Path::new("/tmp/b c"), true).unwrap();
     // SAFETY: `class` 的实例已有刚添加的方法，按其类型编码 `v@:@@` 调用，NSApplication 传 nil；
@@ -116,7 +116,7 @@ fn opened_urls_reach_the_handler_as_targets() {
         let objects: [*mut AnyObject; 4] = [
             Retained::as_ptr(&file).cast_mut(),
             Retained::as_ptr(&dir).cast_mut(),
-            url("winc://file/tmp/c%20d.rs:3:2"),
+            url("apppad://file/tmp/c%20d.rs:3:2"),
             url("https://example.com"),
         ];
         let urls: *mut AnyObject =
@@ -214,16 +214,16 @@ fn install_item_goes_right_below_settings() {
         };
 
         // 没有「设置…」时不插入。
-        add("About Winc", None);
+        add("About AppPad", None);
         assert!(!insert_install_item(menu, target));
 
         separator();
         add("Settings…", Some(Sel::register(SETTINGS_ACTION)));
         separator();
-        add("Quit Winc", None);
+        add("Quit AppPad", None);
         assert!(insert_install_item(menu, target));
 
-        // 关于 | 分隔线 | 设置… | 安装 winc 命令… | 分隔线 | 退出
+        // 关于 | 分隔线 | 设置… | 安装 apppad 命令… | 分隔线 | 退出
         let count: isize = msg_send![menu, numberOfItems];
         assert_eq!(count, 6);
         let item: *mut AnyObject = msg_send![menu, itemAtIndex: 3isize];
@@ -248,15 +248,15 @@ fn install_item_goes_right_below_settings() {
 fn the_app_menu_is_titled_in_the_interface_language() {
     // `winit` 按英文和进程名建的项按动作换成界面语言的标题，应用名用显示名。
     assert_eq!(
-        app_menu_title("terminate:", "Winc").as_deref(),
-        Some("退出 Winc")
+        app_menu_title("terminate:", "AppPad").as_deref(),
+        Some("退出 AppPad")
     );
     assert_eq!(
-        app_menu_title("hideOtherApplications:", "Winc").as_deref(),
+        app_menu_title("hideOtherApplications:", "AppPad").as_deref(),
         Some("隐藏其他")
     );
     // 其他项（如「设置…」）不改。
-    assert_eq!(app_menu_title("wincOpenSettings:", "Winc"), None);
+    assert_eq!(app_menu_title("wincOpenSettings:", "AppPad"), None);
 }
 
 #[test]

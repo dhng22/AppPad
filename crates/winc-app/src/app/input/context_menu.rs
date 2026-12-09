@@ -83,6 +83,8 @@ pub enum MenuButton {
     NewTab,
     /// 终端面板标签栏上的运行配置名。
     RunConfigs,
+    /// 终端面板标签栏上选设备的按钮。
+    RunDevices,
     /// 终端面板标签栏上「+」右边选 shell 的按钮。
     TerminalShells,
     /// 状态栏路径中的第几段（从 0 起）。
@@ -222,6 +224,8 @@ pub enum MenuCommand {
     LatexRunRc,
     /// 选中第几个运行配置。
     RunSelect(usize),
+    /// 选中第几台运行设备（`run.devices` 中的下标）。
+    RunDevice(usize),
     /// 用第几个 shell 新建终端。
     NewTerminalShell(usize),
     /// 打开运行配置文件。
@@ -802,6 +806,7 @@ impl MenuCommand {
             | MenuCommand::CompareWithTab(_)
             | MenuCommand::LatexProblem(_)
             | MenuCommand::RunSelect(_)
+            | MenuCommand::RunDevice(_)
             | MenuCommand::NewTerminalShell(_)
             | MenuCommand::NewEditorTerminalShell(_)
             | MenuCommand::DefaultShell(Some(_))
@@ -1395,6 +1400,8 @@ pub enum MenuTarget {
     LspActions,
     /// 终端面板标签栏上的运行配置列表。
     RunConfigs,
+    /// 终端面板标签栏上的设备列表。
+    RunDevices,
     /// 终端面板标签栏上可选的 shell。
     TerminalShells,
     /// 提交视图改动列表里的一个文件。

@@ -230,6 +230,7 @@ impl App {
             folder: folder.to_path_buf(),
             config,
             detected: false,
+            target: None,
         })
     }
 

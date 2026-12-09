@@ -97,14 +97,14 @@ impl App {
     }
 }
 
-/// 返回存放图片的目录：系统临时目录下的 `winc/paste`。Windows 的临时目录位于用户目录中，只有
-/// 本人可以访问。
+/// 返回存放图片的目录：系统临时目录下的 `apppad/paste`（与官方 Winc 的 `winc/paste` 分开）。
+/// Windows 的临时目录位于用户目录中，只有本人可以访问。
 fn paste_dir() -> PathBuf {
     #[cfg(test)]
     if let Some(dir) = DIR.lock().unwrap().clone() {
         return dir;
     }
-    std::env::temp_dir().join("winc").join("paste")
+    std::env::temp_dir().join("apppad").join("paste")
 }
 
 /// 把 `image` 编码为 PNG，存入 `dir`，返回文件的路径；名字是 `<毫秒时间戳>-paste.png`，重名时

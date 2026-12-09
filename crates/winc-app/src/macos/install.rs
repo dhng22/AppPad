@@ -24,7 +24,7 @@ use super::*;
 /// 需要安装到「应用程序」文件夹的应用本次运行的位置。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Location {
-    /// 应用包（`winc.app`）的路径；被系统复制到随机位置运行时是原来的路径。
+    /// 应用包（`AppPad.app`）的路径；被系统复制到随机位置运行时是原来的路径。
     pub bundle: PathBuf,
     /// 应用包所在的磁盘映像的挂载点；不在磁盘映像中时为 `None`。
     pub image: Option<PathBuf>,
@@ -61,17 +61,17 @@ pub(super) fn volume_of(bundle: &Path) -> Option<PathBuf> {
 
 /// 将应用复制到「应用程序」文件夹，返回复制后的路径。
 ///
-/// 目标为 `/Applications`，没有写入权限时为 `~/Applications`。目标位置已有同名应用时先移到
-/// 废纸篓；该应用正在运行时不替换，返回原因。复制使用 `ditto`，签名和扩展属性原样保留；复制后
-/// 去除隔离属性，使新位置的应用不被系统复制到随机位置运行。
+/// 目标为 `/Applications`，没有写入权限时为 `~/Applications`；包名总是 `AppPad.app`（见
+/// [`target_in`]）。目标位置已有同名应用时先移到废纸篓；该应用正在运行时不替换，返回原因。复制
+/// 使用 `ditto`，签名和扩展属性原样保留；复制后去除隔离属性，使新位置的应用不被系统复制到随机
+/// 位置运行。
 ///
 /// # Errors
 ///
 /// 目标正在运行、旧版本无法移到废纸篓、复制失败时返回原因。
 pub fn move_to_applications(location: &Location) -> Result<PathBuf, String> {
     let unknown = || t!("app-move-unknown-location").to_owned();
-    let name = location.bundle.file_name().ok_or_else(unknown)?;
-    let target = applications_folder().ok_or_else(unknown)?.join(name);
+    let target = target_in(&applications_folder().ok_or_else(unknown)?);
     if target.exists() {
         if is_running(&target) {
             return Err(t!("app-move-target-running").to_owned());
@@ -120,6 +120,13 @@ pub fn relaunch_from(target: &Path, location: &Location) -> Result<(), String> {
         .spawn()
         .map(drop)
         .map_err(|e| t!("app-move-relaunch-failed", error = e.to_string()))
+}
+
+/// 返回「应用程序」文件夹 `folder` 中本程序应在的位置：总是 `AppPad.app`
+/// （[`crate::shell_command::BUNDLE_NAME`]），不沿用原件的包名。原件被改名成 `winc.app` 时也不会
+/// 把同一文件夹中的官方 Winc 移到废纸篓。
+pub(super) fn target_in(folder: &Path) -> PathBuf {
+    folder.join(crate::shell_command::BUNDLE_NAME)
 }
 
 /// 应用包的路径；不是以 `.app` 包运行时返回 `None`。

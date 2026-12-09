@@ -43,6 +43,10 @@ impl App {
             let current = self.run.current();
             return Some(current.is_some_and(|c| self.run.list.get(i) == Some(c)));
         }
+        if let MenuCommand::RunDevice(i) = command {
+            let current = self.run.device();
+            return Some(current.is_some_and(|d| self.run.devices.get(i) == Some(d)));
+        }
         if let MenuCommand::MergeBlame(part) = command {
             let id = self.editor.active()?.id;
             let panes = self.review_panes(id)?;

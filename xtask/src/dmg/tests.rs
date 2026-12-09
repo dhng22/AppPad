@@ -1,5 +1,5 @@
-//! `dmg` 的测试：`Info.plist` 中的文档类型、「在 Winc 中打开」服务和 `winc` 协议的声明，以及
-//! 各语言的服务名。
+//! `dmg` 的测试：`Info.plist` 中的应用标识、文档类型、「在 AppPad 中打开」服务和 `apppad` 协议的
+//! 声明，以及各语言的服务名。
 
 use super::*;
 
@@ -10,7 +10,7 @@ fn info_plist_declares_the_open_service_for_text_files_and_folders() {
     let service = &plist[start..];
     let service = &service[..service.find("</array>\n\t<key>").unwrap()];
     for want in [
-        "<string>Open in Winc</string>",
+        "<string>Open in AppPad</string>",
         "<key>NSMessage</key>\n\t\t\t<string>openInWinc</string>",
         // 声明了 `NSRequiredContext` 的服务安装后即启用。
         "<key>NSRequiredContext</key>\n\t\t\t<dict/>",
@@ -40,16 +40,17 @@ fn info_plist_declares_the_open_service_for_text_files_and_folders() {
     }
 }
 
-/// `Info.plist` 声明 `winc` 协议，`winc://` 链接交给 Winc 打开。
+/// `Info.plist` 声明 `apppad` 协议，`apppad://` 链接交给本应用打开；官方 Winc 的 `winc://` 不归它。
 #[test]
-fn info_plist_declares_the_winc_url_scheme() {
+fn info_plist_declares_the_apppad_url_scheme() {
     let plist = info_plist("1.2.3", &sparkle::UpdateConfig::default(), "arm64");
     let start = plist
         .find("<key>CFBundleURLTypes</key>")
         .expect("声明了协议");
     let types = &plist[start..];
     let types = &types[..types.find("</array>\n\t<key>").unwrap()];
-    assert!(types.contains("<string>winc</string>"), "{types}");
+    assert!(types.contains("<string>apppad</string>"), "{types}");
+    assert!(!types.contains("<string>winc</string>"), "{types}");
     assert!(
         types.contains(&format!("<string>{BUNDLE_ID}</string>")),
         "{types}"
@@ -86,9 +87,28 @@ fn info_plist_declares_the_types_winc_opens() {
     assert_eq!(types.matches("<string>Default</string>").count(), 1);
     assert_eq!(types.matches("<string>Owner</string>").count(), 1);
     assert_eq!(types.matches("<string>Alternate</string>").count(), 4);
-    assert!(types.contains("<string>com.deeix.winc.project</string>"));
+    assert!(types.contains("<string>com.dhng22.apppad.project</string>"));
     let exported = &plist[plist.find("<key>UTExportedTypeDeclarations</key>").unwrap()..];
     assert!(exported.contains("<string>winc-project</string>"));
+}
+
+/// 应用的标识、名字、包名和图标都与官方 Winc 的不同，两者可以同时安装、同时运行；包内的可执行
+/// 文件仍是 `winc`。
+#[test]
+fn the_app_is_identified_as_apppad() {
+    let plist = info_plist("1.2.3", &sparkle::UpdateConfig::default(), "arm64");
+    let entry = |key: &str, value: &str| format!("<key>{key}</key>\n\t<string>{value}</string>");
+    for (key, value) in [
+        ("CFBundleIdentifier", "com.dhng22.apppad"),
+        ("CFBundleName", "AppPad"),
+        ("CFBundleDisplayName", "AppPad"),
+        ("CFBundleIconFile", "apppad"),
+        ("CFBundleExecutable", "winc"),
+    ] {
+        assert!(plist.contains(&entry(key, value)), "{key}\n{plist}");
+    }
+    assert!(!plist.contains("com.deeix.winc"));
+    assert_eq!(BUNDLE_DIR, "AppPad.app");
 }
 
 #[test]
@@ -98,8 +118,11 @@ fn services_menu_titles_are_written_for_each_language() {
     let read = |language: &str| {
         std::fs::read_to_string(dir.join(format!("{language}.lproj/ServicesMenu.strings"))).unwrap()
     };
-    assert_eq!(read("en"), "\"Open in Winc\" = \"Open in Winc\";\n");
-    assert_eq!(read("zh-Hans"), "\"Open in Winc\" = \"在 Winc 中打开\";\n");
+    assert_eq!(read("en"), "\"Open in AppPad\" = \"Open in AppPad\";\n");
+    assert_eq!(
+        read("zh-Hans"),
+        "\"Open in AppPad\" = \"在 AppPad 中打开\";\n"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

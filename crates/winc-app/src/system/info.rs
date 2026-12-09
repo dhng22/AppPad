@@ -1,4 +1,4 @@
-//! 版本信息：Winc 的版本和架构、操作系统的名称和版本，Linux 上还有桌面环境和显示协议。
+//! 版本信息：AppPad 的版本和架构、操作系统的名称和版本，Linux 上还有桌面环境和显示协议。
 //!
 //! 点击「关于」页的版本号时复制，供用户粘贴到问题反馈中。内容固定用英文，不随界面语言变化：
 //! 维护者按同一种格式阅读。各平台的系统版本都取自系统接口或固定的小文件，不启动外部进程。
@@ -6,7 +6,7 @@
 /// 返回复制到剪贴板的版本信息，每项一行，例如：
 ///
 /// ```text
-/// Winc 0.1.970 (arm64)
+/// AppPad 0.1.970 (arm64)
 /// macOS 15.1
 /// ```
 ///
@@ -18,7 +18,8 @@ pub fn report(display: Option<&str>) -> String {
         std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
         display,
     );
-    let mut report = format!("Winc {}\n{system}", crate::layout::version_label());
+    let name = crate::layout::PRODUCT_NAME;
+    let mut report = format!("{name} {}\n{system}", crate::layout::version_label());
     if let Some(desktop) = desktop.filter(|_| cfg!(target_os = "linux")) {
         report.push_str(&format!(" ({desktop})"));
     }

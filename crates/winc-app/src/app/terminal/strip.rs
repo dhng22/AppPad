@@ -81,10 +81,6 @@ pub(crate) struct Strip {
     slides: Vec<(u16, f32, Clock)>,
     /// 按住的标签；没按住时为 `None`。
     drag: Option<Drag>,
-    /// 上一帧是否有停止按钮；尚未绘制时为 `None`。
-    stop_shown: Option<bool>,
-    /// 停止按钮正在出现或消失的时钟。
-    stop_motion: Option<Clock>,
     /// 右侧标签列表的展开、收起；与其他侧栏元素共用显示比例和淡入、淡出曲线。
     pub position: Presence,
     /// 测试里没有窗口、没有时钟：设置后动画都停在这一时刻。
@@ -146,22 +142,11 @@ impl Strip {
             .map_or(0.0, |s| s.2.between(s.1, 0.0))
     }
 
-    /// 停止按钮的显示比例（0 到 1）：`running` 表示配置是否在运行，决定动画结束时按钮是否保留。
-    pub fn stop_share(&self, running: bool) -> f32 {
-        match (&self.stop_motion, running) {
-            (Some(clock), true) => clock.progress(),
-            (Some(clock), false) => clock.fade_out(),
-            (None, true) => 1.0,
-            (None, false) => 0.0,
-        }
-    }
-
     /// 是否有出现、消失或滑动的动画还没结束。
     pub fn animating(&self) -> bool {
         !self.opening.is_empty()
             || !self.closing.is_empty()
             || !self.slides.is_empty()
-            || self.stop_motion.is_some()
             || self.position.moving()
     }
 
@@ -170,7 +155,6 @@ impl Strip {
         self.opening.retain(|(_, c)| !c.done());
         self.closing.retain(|g| !g.clock.done());
         self.slides.retain(|s| !s.2.done());
-        self.stop_motion = self.stop_motion.take().filter(|clock| !clock.done());
     }
 }
 
@@ -200,20 +184,6 @@ impl App {
             return Some(Clock::frozen(at, TAB_SLIDE));
         }
         self.clock(TAB_SLIDE)
-    }
-
-    /// 绘制标签栏前调用：配置开始或结束运行时启动停止按钮的淡入、淡出，首次绘制时直接到位。
-    pub(crate) fn note_stop_button(&mut self) {
-        let running = self.run_config_running();
-        if self
-            .terminal
-            .strip
-            .stop_shown
-            .is_some_and(|shown| shown != running)
-        {
-            self.terminal.strip.stop_motion = self.strip_clock();
-        }
-        self.terminal.strip.stop_shown = Some(running);
     }
 
     /// 绘制标签前记录增减：多出一个标签时沿排列方向展开、淡入。

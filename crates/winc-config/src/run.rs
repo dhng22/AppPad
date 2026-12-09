@@ -10,6 +10,7 @@ use winc_i18n::t;
 use crate::json::Json;
 
 mod detect;
+pub mod targets;
 
 use detect::detect_commands;
 pub use detect::python_tool;
@@ -79,7 +80,7 @@ pub fn load_run_configs(root: &Path) -> (Vec<RunConfig>, Vec<String>) {
 
 /// `path` 变化时是否要重新识别项目的命令：它是项目根目录 `root` 下的标记文件。
 pub fn affects_detected_configs(root: &Path, path: &Path) -> bool {
-    detect::is_marker(root, path)
+    detect::is_marker(root, path) || targets::is_marker(root, path)
 }
 
 /// 返回从项目文件识别出的配置：没有配置文件时直接提供，不往项目里写文件。

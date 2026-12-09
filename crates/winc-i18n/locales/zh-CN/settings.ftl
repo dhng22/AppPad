@@ -58,9 +58,9 @@ settings-group-interface = 界面
 settings-group-links = 链接
 settings-group-integration = 系统集成
 settings-explorer-menu = 资源管理器右键菜单
-settings-explorer-menu-desc = 在文件和文件夹的右键菜单中加入用 Winc 打开的一项
+settings-explorer-menu-desc = 在文件和文件夹的右键菜单中加入用 AppPad 打开的一项
 settings-file-associations = 关联文件类型
-settings-file-associations-desc = 把 Winc 列为源代码和文本文件的可选程序
+settings-file-associations-desc = 把 AppPad 列为源代码和文本文件的可选程序
 settings-group-settings-file = 设置文件
 settings-export = 导出设置
 settings-export-desc = 把设置和快捷键保存为文件，可在其他设备导入
@@ -276,7 +276,7 @@ settings-git-confirm-push = 推送前确认
 settings-git-staging-area = 暂存区布局
 settings-git-combined-diff = 合并差异视图
 settings-git-scan-depth = 查找仓库的层数
-settings-terminal-prompt = Winc 提示符
+settings-terminal-prompt = AppPad 提示符
 settings-terminal-shell-integration = Shell 集成
 settings-terminal-application-priority = 终端应用优先
 settings-terminal-option-as-meta = Meta 键
@@ -289,8 +289,8 @@ settings-key-matches-show = 查看 { $count } 个
 
 settings-auto-save-desc = 切换标签页、终端或应用时保存修改
 settings-hot-exit-desc = 退出时不询问保存，下次启动时恢复未保存的修改
-settings-confirm-close-desc = 关闭窗口或退出 Winc 前请求确认
-settings-quit-on-last-window-close-desc = 最后一个窗口关闭后退出 Winc 而不保留在程序坞
+settings-confirm-close-desc = 关闭窗口或退出 AppPad 前请求确认
+settings-quit-on-last-window-close-desc = 最后一个窗口关闭后退出 AppPad 而不保留在程序坞
 settings-close-when-empty-desc = 未打开目录的窗口在最后一个标签关闭后随之关闭
 settings-restore-folder-desc = 启动时重新打开上次的目录或文件及其标签页
 settings-new-file-on-startup-desc = 没有可恢复的内容时新建文件，不显示开始页
@@ -422,7 +422,7 @@ settings-release-notes-view = 查看
 settings-updates-off = 此版本不支持应用内更新
 settings-updates-idle = 尚未检查更新
 settings-updates-checking = 正在检查更新…
-settings-updates-latest = Winc 已是最新版本
+settings-updates-latest = AppPad 已是最新版本
 settings-updates-found = 有可用的新版本：{ $version }
 settings-updates-found-download = 有可用的新版本：{ $version }，点击状态栏的「更新」打开下载页
 settings-updates-found-pacman = 有可用的新版本：{ $version }，运行 sudo pacman -Syu 更新
@@ -431,11 +431,11 @@ settings-updates-failed = 无法检查更新，请稍后重试
 settings-updates-failed-because = 无法检查更新：{ $reason }
 settings-updates-downloading = 正在下载 { $version }：{ $percent }%
 settings-updates-ready = { $platform ->
-    [windows] { $version } 已下载，重新启动或退出 Winc 时安装
-   *[other] { $version } 已安装，重新启动 Winc 后生效
+    [windows] { $version } 已下载，重新启动或退出 AppPad 时安装
+   *[other] { $version } 已安装，重新启动 AppPad 后生效
 }
 settings-updates-install-failed = 无法安装更新：{ $error }
-settings-updates-error-location = 无法确定 Winc 的安装位置
+settings-updates-error-location = 无法确定 AppPad 的安装位置
 settings-updates-error-write = 无法写入「{ $path }」：{ $error }
 settings-updates-error-tool = 无法运行 curl 或 wget：{ $error }
 settings-updates-error-size = 下载的文件大小不符（应为 { $expected } 字节，实际为 { $actual } 字节）
@@ -519,16 +519,16 @@ settings-theme-used-when-light = 系统使用浅色外观时采用此主题
 
 ## 主题名称。
 
-settings-theme-name-winc-day = Winc 晴昼
-settings-theme-name-winc-paper = Winc 宣纸
+settings-theme-name-winc-day = AppPad 晴昼
+settings-theme-name-winc-paper = AppPad 宣纸
 settings-theme-name-sky = 晴空
 settings-theme-name-paper = 素纸
 settings-theme-name-vermilion = 朱砂
 settings-theme-name-mist = 晨雾
 settings-theme-name-veil-snow = 雪幕
 settings-theme-name-veil-linen = 纱幕
-settings-theme-name-winc-night = Winc 夜航
-settings-theme-name-winc-slate = Winc 远山
+settings-theme-name-winc-night = AppPad 夜航
+settings-theme-name-winc-slate = AppPad 远山
 settings-theme-name-ink = 墨蓝
 settings-theme-name-ember = 炭火
 settings-theme-name-midnight = 深夜

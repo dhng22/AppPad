@@ -2,9 +2,12 @@
 //! 以及现场不恢复其标签。
 
 use super::*;
+use crate::app::MenuButton;
 use crate::app::input::context_menu::{MenuCommand, MenuEntry};
 use crate::app::terminal::run::RunButton;
 use crate::app::terminal::{HeaderHit, TabEnd};
+use winc_config::targets::Platform;
+use winc_config::targets::devices::{Device, DeviceKind};
 use winc_pty::protocol::ToHelper;
 
 const FILE: &str = r#"{"configurations": [
@@ -143,7 +146,6 @@ fn stopping_keeps_the_tab_and_does_not_run_again() {
     app.new_terminal_tab_in(Vec::new());
     app.relayout();
     app.focus = Focus::Editor;
-    assert!(run_button(&mut app, RunButton::Stop).is_none());
     let start = run_button(&mut app, RunButton::Start).unwrap();
     click(&mut app, start);
     app.relayout();
@@ -151,7 +153,8 @@ fn stopping_keeps_the_tab_and_does_not_run_again() {
     assert_eq!(app.terminal.tabs.len(), 2);
     assert!(app.run_config_running());
     let id = app.terminal.tabs[1].id;
-    let stop = run_button(&mut app, RunButton::Stop).unwrap();
+    // 运行中运行按钮就是停止。
+    let stop = run_button(&mut app, RunButton::Start).unwrap();
     click(&mut app, stop);
     assert_eq!(app.focus, Focus::Editor);
     let sent = app.sent_to_helper(&log);
@@ -641,7 +644,15 @@ fn each_folder_lists_and_runs_its_own_configs() {
     assert!(title.starts_with("run-folders-other") && title.ends_with("api"));
 
     run_current(&mut app);
+    let first = app.terminal.tabs[0].id;
     app.select_run_config(2);
+    run_current(&mut app);
+    assert_eq!(app.terminal.tabs.len(), 1, "同一时间只运行一个任务");
+    app.stop_current_config();
+    app.terminal_message(FromHelper::Exited {
+        tab: first,
+        code: 129,
+    });
     run_current(&mut app);
     assert_eq!(
         app.terminal.tabs.len(),
@@ -660,4 +671,182 @@ fn each_folder_lists_and_runs_its_own_configs() {
 
     clean(&dir);
     clean(&other);
+}
+
+/// 测试用的设备。
+fn device(id: &str, platform: Platform, kind: DeviceKind) -> Device {
+    Device {
+        id: id.to_owned(),
+        name: format!("{id} name"),
+        detail: String::new(),
+        platform,
+        kind,
+        ready: true,
+    }
+}
+
+/// 写好一个 Compose Multiplatform 项目（没有 `.winc/run.json`）：Android 应用和同时是桌面、网页
+/// 应用的 `composeApp`；打开它并开启终端面板。设备是连着的手机、这台电脑和 Chrome。
+fn app_project(name: &str) -> (App, std::path::PathBuf, std::path::PathBuf) {
+    let dir = sample_folder(name);
+    std::fs::create_dir_all(dir.join("androidApp")).unwrap();
+    std::fs::create_dir_all(dir.join("composeApp")).unwrap();
+    std::fs::write(dir.join("gradlew"), "").unwrap();
+    let settings = "include(\":androidApp\")\ninclude(\":composeApp\")\n";
+    std::fs::write(dir.join("settings.gradle.kts"), settings).unwrap();
+    let android = "plugins {\n    id(\"com.android.application\")\n}\n";
+    std::fs::write(dir.join("androidApp/build.gradle.kts"), android).unwrap();
+    let compose = "kotlin {\n    wasmJs {\n        browser()\n        binaries.executable()\n    }\n}\ncompose.desktop {\n    application {\n        mainClass = \"MainKt\"\n    }\n}\n";
+    std::fs::write(dir.join("composeApp/build.gradle.kts"), compose).unwrap();
+    let mut app = app_with(&dir.join("short.rs"), false);
+    app.run.test_devices = vec![
+        device("emulator-5554", Platform::Android, DeviceKind::Emulator),
+        device("f1c527a1", Platform::Android, DeviceKind::Phone),
+        device("host", Platform::Desktop, DeviceKind::Computer),
+        device("browser:Google Chrome", Platform::Web, DeviceKind::Browser),
+    ];
+    app.config.terminal_enabled = Some(true);
+    app.reload_run_configs();
+    app.relayout();
+    let log = app.attach_recording_helper(&dir);
+    app.new_terminal_tab_in(Vec::new());
+    app.relayout();
+    (app, dir, log)
+}
+
+/// 下拉菜单中的配置的名字。
+fn shown_names(app: &App) -> Vec<String> {
+    let shown = app.run.shown().into_iter();
+    shown.map(|i| app.run.list[i].config.name.clone()).collect()
+}
+
+/// 有应用模块的项目像 IDE 一样：配置名（下拉菜单）、运行，其后只有同步和选设备两个按钮，都在面板的
+/// 其他按钮前面；默认选连着的手机，下拉菜单是 Android 的命令，项目自己的命令（Cargo）在后面。
+#[test]
+#[cfg(unix)]
+fn app_projects_get_sync_and_device_after_the_run_button() {
+    let (mut app, dir, _log) = app_project("run-targets");
+    assert_eq!(app.run.device().unwrap().id, "f1c527a1");
+    let names = shown_names(&app);
+    assert_eq!(
+        names[..4],
+        ["Run debug", "Run release", "Build bundle", "Build APK"]
+    );
+    assert!(names[4..].iter().all(|name| !name.starts_with("Run app")));
+    assert_eq!(app.run.current().unwrap().config.name, "Run debug");
+    assert!(app.run.sync().is_some());
+    let at = |app: &mut App, button| run_button(app, button).expect("按钮");
+    let [menu, start, sync, device] = [
+        RunButton::Menu,
+        RunButton::Start,
+        RunButton::Sync,
+        RunButton::Device,
+    ]
+    .map(|button| at(&mut app, button));
+    assert!(menu.0 < start.0 && start.0 < sync.0 && sync.0 < device.0);
+    assert!(
+        [start, sync, device]
+            .iter()
+            .all(|p| (p.1 - menu.1).abs() < 0.5),
+        "同一行"
+    );
+    let tools = app.hits.terminal.iter();
+    let mut tools = tools.filter(|(_, hit)| matches!(hit, HeaderHit::Maximize | HeaderHit::Hide));
+    assert!(tools.all(|(rect, _)| rect.x > device.0), "在面板的按钮前面");
+    shoot(&mut app, "apppad-run-buttons");
+    clean(&dir);
+}
+
+/// 选设备换平台：选这台电脑时只有桌面应用的命令，选 Chrome 时只有网页的命令；设备菜单列出各平台的
+/// 设备并勾选当前的。运行在设备上的命令把设备交给脚本。
+#[test]
+#[cfg(unix)]
+fn the_device_chooses_the_commands() {
+    let (mut app, dir, log) = app_project("run-devices");
+    let device = run_button(&mut app, RunButton::Device).unwrap();
+    click(&mut app, device);
+    assert_eq!(app.overlays.menu_button, Some(MenuButton::RunDevices));
+    app.dismiss_popup();
+
+    let index = |app: &App, id: &str| app.run.devices.iter().position(|d| d.id == id).unwrap();
+    app.select_run_device(index(&app, "host"));
+    let names = shown_names(&app);
+    assert_eq!(names[..2], ["Run app", "Package app"]);
+    assert!(
+        !names
+            .iter()
+            .any(|n| n.starts_with("Run debug") || n == "Run web")
+    );
+    app.select_run_device(index(&app, "browser:Google Chrome"));
+    let names = shown_names(&app);
+    assert_eq!(names[..2], ["Run web", "Build web"]);
+    assert_eq!(
+        app.session_run_device().as_deref(),
+        Some("browser:Google Chrome")
+    );
+
+    app.select_run_device(index(&app, "emulator-5554"));
+    assert_eq!(app.run.current().unwrap().config.name, "Run debug");
+    run_current(&mut app);
+    let sent = app.sent_to_helper(&log);
+    // 最后一次启动是运行的配置（前面是面板上的 shell）。
+    let env = sent.iter().rev().find_map(|m| match m {
+        ToHelper::Spawn { env, .. } => Some(env.clone()),
+        _ => None,
+    });
+    let env = env.unwrap_or_else(|| panic!("运行了：{sent:?} {:?}", app.run.device()));
+    let value = |key: &str| {
+        let found = env.iter().find(|(k, _)| k == key.as_bytes());
+        found.map(|(_, v)| String::from_utf8_lossy(v).into_owned())
+    };
+    assert_eq!(value("APPPAD_DEVICE").as_deref(), Some("emulator-5554"));
+    assert_eq!(value("APPPAD_MODULE").as_deref(), Some(":androidApp"));
+    assert!(value("APPPAD_RUN").is_some_and(|path| path.ends_with("apppad.sh")));
+    clean(&dir);
+}
+
+/// 同一时间只运行一个任务：运行中运行按钮是停止，下拉菜单、同步和选设备不响应，键盘运行别的配置
+/// 也不运行；停止后恢复。
+#[test]
+fn one_task_runs_at_a_time() {
+    let (mut app, dir, log) = app_with_configs("run-one");
+    app.new_terminal_tab_in(Vec::new());
+    app.relayout();
+    run_current(&mut app);
+    assert!(app.run_config_running());
+    let id = app
+        .terminal
+        .tabs
+        .iter()
+        .find(|t| t.label() == "api")
+        .unwrap()
+        .id;
+
+    let menu = run_button(&mut app, RunButton::Menu).unwrap();
+    click(&mut app, menu);
+    assert_eq!(app.overlays.menu_button, None, "运行中下拉菜单不可用");
+    // 发出过的启动：面板上的 shell 和 api。
+    let before = spawned(&app.sent_to_helper(&log));
+    app.select_run_config(1);
+    run_current(&mut app);
+    assert_eq!(
+        spawned(&app.sent_to_helper(&log)),
+        before,
+        "不同时运行第二个任务"
+    );
+
+    let stop = run_button(&mut app, RunButton::Start).unwrap();
+    click(&mut app, stop);
+    let sent = app.sent_to_helper(&log);
+    assert!(
+        sent.iter()
+            .any(|m| matches!(m, ToHelper::Stop { tab } if *tab == id))
+    );
+    app.terminal_message(FromHelper::Exited { tab: id, code: 129 });
+    app.relayout();
+    assert!(!app.run_config_running());
+    run_current(&mut app);
+    assert_eq!(spawned(&app.sent_to_helper(&log)), before + 1);
+    assert_eq!(app.running_task().unwrap().config.name, "web");
+    clean(&dir);
 }

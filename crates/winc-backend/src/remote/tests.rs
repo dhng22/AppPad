@@ -25,7 +25,7 @@ fn the_ssh_command_passes_the_program_as_one_quoted_word() {
     let target = Target::new("alice@devbox").unwrap();
     let command = ssh_command(
         &target,
-        "/home/alice/.winc-server/it's here/winc-server",
+        "/home/alice/.apppad-server/it's here/winc-server",
         Ssh::default(),
     );
     let args: Vec<_> = command.get_args().map(|a| a.to_str().unwrap()).collect();
@@ -38,7 +38,7 @@ fn the_ssh_command_passes_the_program_as_one_quoted_word() {
             "RemoteCommand=none",
             "alice@devbox",
             "--",
-            r"'/home/alice/.winc-server/it'\''s here/winc-server'",
+            r"'/home/alice/.apppad-server/it'\''s here/winc-server'",
         ]
     );
     // 端口由 `-p` 给出，主机参数中不含端口。
