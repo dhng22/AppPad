@@ -206,6 +206,10 @@ pub(super) fn draw_welcome(app: &mut App, frame: &mut Frame<'_>) {
             Action::Settings,
         ),
     ]);
+    // 没有文件树的窗口没有侧栏可以打开（见 `App::has_file_tree`）。
+    if !app.has_file_tree() {
+        items.retain(|item| item.2 != Action::ToggleSidebar);
+    }
     // 一行的高度与整列的宽度（逻辑像素）。
     const ROW: f32 = 36.0;
     const WIDTH: f32 = 280.0;

@@ -803,6 +803,14 @@ impl App {
                 return false;
             }
             Action::RunConfiguration if self.editor.root().is_none() => return false,
+            // 没有文件树的窗口（见 `App::has_file_tree`）：文件树、提交视图不可用，侧栏只能收起
+            // 开着的搜索；这些键交给其他控件。
+            Action::ShowFiles | Action::ShowCommit if !self.has_file_tree() => return false,
+            Action::ToggleSidebar | Action::FocusSidebar
+                if !self.has_file_tree() && !self.panels.sidebar.visible =>
+            {
+                return false;
+            }
             Action::ToggleAlwaysOnTop => return self.can_toggle_always_on_top(),
             // 焦点不在文件树或没有选中项时不可用：快捷键不被占用，交给其他控件处理。
             Action::CopyAsPrompt => {
@@ -997,6 +1005,10 @@ impl App {
 
     /// 将焦点移到侧栏（`⌘0`）：侧栏已收起时先展开，焦点落在当前显示的视图上。
     fn focus_sidebar(&mut self) {
+        // 没有文件树的窗口：只有开着的搜索可以聚焦。
+        if !self.has_file_tree() && !self.panels.sidebar.visible {
+            return;
+        }
         if !self.panels.sidebar.visible {
             self.set_sidebar(true);
         }

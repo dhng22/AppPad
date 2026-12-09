@@ -346,6 +346,13 @@ impl Shared {
         found.map(|(key, _)| *key)
     }
 
+    /// 打开了文件 `path` 的窗口；按各窗口文档记录的路径逐字比较，不访问磁盘。
+    pub fn window_showing(&self, path: &Path) -> Option<WindowKey> {
+        let documents = self.documents.borrow();
+        let found = documents.iter().find(|(_, open)| open == path);
+        found.map(|(key, _)| *key)
+    }
+
     /// 除 `except` 以外是否有窗口打开了 `path`；按各窗口文档记录的路径逐字比较，不访问磁盘。
     ///
     /// 耗时与各窗口打开的文档数成正比。
@@ -924,6 +931,7 @@ impl Winc {
                         if let Some(key) = self.new_window(event_loop, None, None, true)
                             && let Some(app) = self.by_key(key)
                         {
+                            app.enter_note_mode();
                             app.open_path(&file);
                         }
                     }
@@ -1090,6 +1098,10 @@ impl Winc {
         self.activate(key);
         if let Some(app) = self.by_key(key) {
             app.set_activation(token);
+            // 没有目录的窗口收下的文件是单独打开的：note mode（见 `App::note_mode`）。
+            if app.editor.root().is_none() && !targets.is_empty() {
+                app.enter_note_mode();
+            }
             app.open_files(targets);
             app.open_diffs(diffs);
             app.start_merges(merges);
@@ -1127,8 +1139,9 @@ impl Winc {
     /// 选出打开 `targets` 的窗口；返回 `Err(目录)` 时由调用方新建窗口，在其中打开该目录。
     ///
     /// - 有目录：开着它的窗口；没有时用停在开始页上的空窗口，在其中打开目录。
-    /// - 只有本机的文件：开着其所在目录的窗口，其次是本机窗口（见 [`Self::local_window`]），
-    ///   不打开文件所在的目录；没有本机窗口时返回 `Err(None)`。
+    /// - 只有本机的文件：开着其所在目录的窗口，其次是已经开着这个文件的窗口、停在开始页上的空
+    ///   窗口；都没有时返回 `Err(None)`，单独开一个窗口（没有文件树，见 `App::has_file_tree`），
+    ///   不打开文件所在的目录。
     /// - 只有远端主机上的文件：开着其所在目录的窗口，其次是当前窗口。
     /// - 没有目标：当前窗口。
     fn window_for(&mut self, targets: &[Target]) -> Result<WindowKey, Option<PathBuf>> {
@@ -1152,8 +1165,9 @@ impl Winc {
             .as_deref()
             .filter(|file| !winc_backend::is_remote(file));
         if let (None, Some(file)) = (&folder, local) {
-            let inside = self.shared.window_containing(file);
-            return inside.or_else(|| self.local_window()).ok_or(None);
+            let inside =
+                (self.shared.window_containing(file)).or_else(|| self.shared.window_showing(file));
+            return inside.or_else(|| self.blank_local_window()).ok_or(None);
         }
         let key = match (&folder, &file) {
             (Some(folder), _) => self.shared.window_with(&root(folder), None),
@@ -1189,6 +1203,16 @@ impl Winc {
         let active = self.active_key();
         let blank = |slot: &&Slot| slot.app.is_blank();
         let blanks = self.windows.iter().filter(blank);
+        blanks
+            .min_by_key(|slot| Some(slot.key) != active)
+            .map(|slot| slot.key)
+    }
+
+    /// 同 [`Self::blank_window`]，只要本机的窗口（不是 [`App::is_remote_window`]）。
+    fn blank_local_window(&self) -> Option<WindowKey> {
+        let active = self.active_key();
+        let blanks = (self.windows.iter())
+            .filter(|slot| slot.app.is_blank() && !slot.app.is_remote_window());
         blanks
             .min_by_key(|slot| Some(slot.key) != active)
             .map(|slot| slot.key)
@@ -1350,9 +1374,12 @@ impl ApplicationHandler<Envelope> for Winc {
             UserEvent::Launched(launch, answer) => self.launched(event_loop, *launch, answer),
             UserEvent::Opened(targets) => self.opened(event_loop, &targets),
             // 程序坞菜单在别的应用位于前台时也能用，新建后还要把窗口切到前台。
-            UserEvent::NewWindow => {
+            UserEvent::NewWindow(note) => {
                 let key = self.new_window(event_loop, None, None, true);
                 if let Some(app) = key.and_then(|key| self.by_key(key)) {
+                    if note {
+                        app.start_note();
+                    }
                     app.raise();
                 }
             }

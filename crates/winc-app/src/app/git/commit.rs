@@ -1099,6 +1099,10 @@ impl Default for CommitState {
 impl App {
     /// 当前能用的侧栏视图：文件、搜索，Git 模块开着且目录在仓库里时再加提交。
     pub(crate) fn sidebar_views(&self) -> Vec<crate::layout::SidebarView> {
+        // 没有文件树的窗口只有搜索（见 `App::has_file_tree`）。
+        if !self.has_file_tree() {
+            return vec![crate::layout::SidebarView::Search];
+        }
         let mut views = crate::layout::BASE_VIEWS.to_vec();
         if self.git.root.is_some() {
             views.push(crate::layout::SidebarView::Commit);
@@ -1111,6 +1115,10 @@ impl App {
     /// 「提交」一段出现、消失途中按比例变窄，消失途中也还在。
     pub(crate) fn sidebar_tabs(&self) -> Vec<(Rect, crate::layout::SidebarView)> {
         use crate::layout::SidebarView;
+        // 没有侧栏开关时（没有文件树的窗口收起了侧栏）也没有视图切换。
+        if self.layout.sidebar_button.w <= 0.0 {
+            return Vec::new();
+        }
         let mut views = self.sidebar_views();
         if !views.contains(&SidebarView::Commit) && self.view_tab_share(SidebarView::Commit) > 0.0 {
             views.push(SidebarView::Commit);
@@ -1425,6 +1433,9 @@ impl App {
 
     /// 打开提交视图（⌃⇧G），焦点放进提交信息。
     pub(in crate::app) fn show_commit(&mut self) {
+        if !self.has_file_tree() {
+            return;
+        }
         // 不是仓库：仍然打开提交视图，那里写明原因并给出初始化和克隆的入口；没有可以写的提交
         // 信息，焦点不动。
         if self.git.root.is_none() {

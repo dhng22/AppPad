@@ -470,6 +470,9 @@ impl App {
 
     /// 把侧栏切换到文件树，并把焦点交给文件树（`⇧⌘E`）。
     pub(in crate::app) fn show_files(&mut self) {
+        if !self.has_file_tree() {
+            return;
+        }
         self.set_sidebar_view(SidebarView::Files);
 
         if !self.panels.sidebar.visible {

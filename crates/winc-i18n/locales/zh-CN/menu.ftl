@@ -21,6 +21,7 @@ menu-window-enter-full-screen = 进入全屏幕
 menu-window-minimize = 最小化
 menu-window-zoom = 缩放
 menu-window-bring-all-to-front = 前置全部窗口
+menu-dock-note-mode = 笔记模式
 
 ## 状态栏菜单
 

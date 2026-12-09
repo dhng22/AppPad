@@ -212,6 +212,151 @@ pub fn popup_menu(window: &Window, items: &[Option<MenuItem<'_>>], place: MenuPl
     }
 }
 
+/// 菜单打开期间多久问一次有没有新的各项（秒）。
+const LIVE_INTERVAL: f64 = 0.15;
+
+/// 换掉打开着的菜单的各项：新的各项，和显示为「正在查找」（转圈）的一项的 `tag`。
+pub type ReplaceItems<'r> = dyn FnMut(&[Option<MenuItem<'_>>], Option<isize>) + 'r;
+
+/// 同 [`popup_menu`]，菜单打开期间每隔一会儿调用一次 `refresh`：有了新的各项时它用传给它的函数换掉
+/// 菜单的内容（列设备时先显示已经找到的，找到更多再补上）。`loading` 是显示为转圈的一项的 `tag`。
+pub fn popup_menu_live(
+    window: &Window,
+    items: &[Option<MenuItem<'_>>],
+    place: MenuPlace,
+    loading: Option<isize>,
+    refresh: &mut dyn FnMut(&mut ReplaceItems<'_>),
+) -> bool {
+    use std::cell::RefCell;
+
+    let Some(target) = AnyClass::get(DELEGATE).and_then(|_| app_delegate()) else {
+        return false;
+    };
+    let Some(menu) = new_menu() else {
+        return false;
+    };
+    /// 计时器里用到的：菜单、菜单项动作的目标和 `refresh`。
+    struct Live<'a> {
+        menu: &'a AnyObject,
+        target: &'a AnyObject,
+        refresh: &'a mut dyn FnMut(&mut ReplaceItems<'_>),
+    }
+    let live = RefCell::new(Live {
+        menu: &menu,
+        target: &target,
+        refresh,
+    });
+    let address = std::ptr::from_ref(&live) as usize;
+    let tick = block2::RcBlock::new(move |_timer: *mut AnyObject| {
+        // SAFETY: 计时器在 `live` 离开作用域之前作废（见下面的 `invalidate`），作废后不再触发；
+        // 计时器只在主线程的运行循环中触发，与本函数同一线程。
+        let live = unsafe { &*(address as *const RefCell<Live<'static>>) };
+        let Ok(mut live) = live.try_borrow_mut() else {
+            return;
+        };
+        let Live {
+            menu,
+            target,
+            refresh,
+        } = &mut *live;
+        refresh(&mut |items, loading| {
+            // SAFETY: `menu` 是打开着的 NSMenu，`target` 是应用委托，在主线程上调用；菜单打开期间
+            // 换掉各项，系统随即按新的各项重画、调整大小。
+            unsafe {
+                let () = msg_send![*menu, removeAllItems];
+                fill_menu(menu, items, target);
+                show_loading(menu, loading);
+            }
+        });
+    });
+    // SAFETY: `menu` 是刚创建的有效 NSMenu，在主线程上调用。计时器加进主运行循环的 common 模式，
+    // 菜单跟踪事件期间也会触发；菜单关闭后作废。
+    unsafe {
+        let checked = fill_menu(&menu, items, &target);
+        show_loading(&menu, loading);
+        let positioning = checked.as_deref().filter(|_| place.at_checked);
+        let mut at = place.at;
+        let () = msg_send![&*menu, setMinimumWidth: place.min_width];
+        if place.right_aligned {
+            let size: CGSize = msg_send![&*menu, size];
+            at.0 -= size.width;
+        }
+        let timer: *mut AnyObject = msg_send![
+            class!(NSTimer),
+            timerWithTimeInterval: LIVE_INTERVAL,
+            repeats: objc2::runtime::Bool::YES,
+            block: &*tick
+        ];
+        let run_loop: *mut AnyObject = msg_send![class!(NSRunLoop), mainRunLoop];
+        if let (Some(timer), Some(run_loop), Some(mode)) = (
+            timer.as_ref(),
+            run_loop.as_ref(),
+            ns_string("kCFRunLoopCommonModes"),
+        ) {
+            let () = msg_send![run_loop, addTimer: timer, forMode: &*mode];
+        }
+        let shown = pop_up(window, &menu, positioning, at);
+        if let Some(timer) = timer.as_ref() {
+            let () = msg_send![timer, invalidate];
+        }
+        shown
+    }
+}
+
+/// 把 `menu` 中 `tag` 为 `loading` 的一项画成转圈加上它的标题（暗色），表示还在查找。
+///
+/// # Safety
+///
+/// `menu` 必须指向有效的 `NSMenu`，并在主线程上调用。
+unsafe fn show_loading(menu: &AnyObject, loading: Option<isize>) {
+    let Some(tag) = loading else {
+        return;
+    };
+    // SAFETY: NSMenu、NSView、NSProgressIndicator、NSTextField 的公开 API，由调用方保证 `menu` 有效、
+    // 在主线程调用；`alloc` 加 `init…` 返回 +1 的对象交给 `Retained`，加进视图、设为菜单项的视图后
+    // 由它们持有。
+    unsafe {
+        let item: *mut AnyObject = msg_send![menu, itemWithTag: tag];
+        let Some(item) = item.as_ref() else {
+            return;
+        };
+        let title: *mut AnyObject = msg_send![item, title];
+        let Some(title) = title.as_ref() else {
+            return;
+        };
+        let (width, height) = (220.0, 22.0);
+        let view: *mut AnyObject = msg_send![class!(NSView), alloc];
+        let frame = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(width, height));
+        let view: *mut AnyObject = msg_send![view, initWithFrame: frame];
+        let Some(view) = Retained::from_raw(view) else {
+            return;
+        };
+        let spinner: *mut AnyObject = msg_send![class!(NSProgressIndicator), alloc];
+        let frame = CGRect::new(CGPoint::new(14.0, 3.0), CGSize::new(16.0, 16.0));
+        let spinner: *mut AnyObject = msg_send![spinner, initWithFrame: frame];
+        if let Some(spinner) = Retained::from_raw(spinner) {
+            // NSProgressIndicatorStyleSpinning = 1，NSControlSizeSmall = 1。
+            let () = msg_send![&*spinner, setStyle: 1isize];
+            let () = msg_send![&*spinner, setControlSize: 1usize];
+            let () = msg_send![&*spinner, setIndeterminate: objc2::runtime::Bool::YES];
+            let nil: *mut AnyObject = std::ptr::null_mut();
+            let () = msg_send![&*spinner, startAnimation: nil];
+            let () = msg_send![&*view, addSubview: &*spinner];
+        }
+        let label: *mut AnyObject = msg_send![class!(NSTextField), labelWithString: title];
+        if let Some(label) = label.as_ref() {
+            let frame = CGRect::new(CGPoint::new(38.0, 3.0), CGSize::new(width - 46.0, 16.0));
+            let () = msg_send![label, setFrame: frame];
+            let color: *mut AnyObject = msg_send![class!(NSColor), secondaryLabelColor];
+            let () = msg_send![label, setTextColor: color];
+            let font: *mut AnyObject = msg_send![class!(NSFont), menuFontOfSize: 0.0f64];
+            let () = msg_send![label, setFont: font];
+            let () = msg_send![&*view, addSubview: label];
+        }
+        let () = msg_send![item, setView: &*view];
+    }
+}
+
 /// 把 `items` 加进 `menu`，选中时的动作发给 `target`；返回第一个打勾的项。
 ///
 /// # Safety

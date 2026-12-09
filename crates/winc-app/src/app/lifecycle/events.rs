@@ -660,7 +660,7 @@ impl App {
                 let _ = answer.send(false);
             }
             UserEvent::Opened(_)
-            | UserEvent::NewWindow
+            | UserEvent::NewWindow(_)
             | UserEvent::UpdateFound(_)
             | UserEvent::UpdateTick
             | UserEvent::UpdateState(_)

@@ -14,9 +14,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
-#[cfg(not(test))]
-use winc_config::targets::devices::discover_devices;
-use winc_config::targets::devices::{Device, default_device};
+use std::sync::{Arc, Mutex, MutexGuard};
+use winc_config::targets::devices::{Device, DeviceKind, Source, default_device};
 use winc_config::targets::{
     self, DEVICE_NAME_VARIABLE, DEVICE_VARIABLE, Platform, RUN_SCRIPT_VARIABLE, SYNC_ID, Target,
 };
@@ -104,17 +103,22 @@ pub(crate) struct RunConfigs {
     pub devices: Vec<Device>,
     /// 用户选的设备的标识；为 `None` 或不在 `devices` 中时用默认的（[`default_device`]）。
     pub device: Option<String>,
-    /// 是否已经列出过设备。
+    /// 是否已经列完过一次设备。
     pub devices_listed: bool,
-    /// 向后台发出过几次列设备；只采用最后一次的结果。
-    device_loads: u64,
-    /// 后台列好的设备的通道。
-    device_results: (mpsc::Sender<ListedDevices>, mpsc::Receiver<ListedDevices>),
-    /// 等设备列好后在界面线程上继续做的事（运行、打开菜单）。
+    /// 后台正在列设备：菜单最后一行显示「正在查找」，标签栏上的设备名还可能变。
+    pub scanning: bool,
+    /// 后台列设备的进度：各来源的线程写入，界面线程取走（见 [`App::sync_scanned_devices`]）。
+    scan: Arc<Mutex<DeviceScan>>,
+    /// 界面线程已经取过的 [`DeviceScan::changes`]。
+    scan_seen: u64,
+    /// 等选中的设备列出来后在界面线程上继续做的事（运行在设备上的命令）。
     device_after: Vec<AfterLoad>,
     /// 测试用：列设备时直接用这些，不运行 `adb`、`xcrun`。
     #[cfg(test)]
     pub test_devices: Vec<Device>,
+    /// 测试用：这些来源列设备时先不返回，等 [`App::release_test_source`]，模拟慢的来源。
+    #[cfg(test)]
+    pub test_held: Vec<Source>,
     /// 上一次报告的问题：文件没有变化时不重复提示。
     problems: Vec<String>,
     /// 向后台发出过几次读取；只采用最后一次的结果。
@@ -134,11 +138,14 @@ impl Default for RunConfigs {
             devices: Vec::new(),
             device: None,
             devices_listed: false,
-            device_loads: 0,
-            device_results: mpsc::channel(),
+            scanning: false,
+            scan: Arc::default(),
+            scan_seen: 0,
             device_after: Vec::new(),
             #[cfg(test)]
             test_devices: Vec::new(),
+            #[cfg(test)]
+            test_held: Vec::new(),
             problems: Vec::new(),
             loads: 0,
             results: mpsc::channel(),
@@ -162,12 +169,51 @@ struct Loaded {
     problems: Vec<String>,
 }
 
-/// 后台列好的设备。
-struct ListedDevices {
-    /// 第几次列设备，列的是哪些平台的。
+/// 后台列设备的进度：各来源（[`Source`]）在各自的线程上列，列好一个写入一个。
+#[derive(Debug, Default)]
+struct DeviceScan {
+    /// 第几次列设备；旧的一次的结果不再写入。
     load: u64,
-    platforms: Vec<Platform>,
-    devices: Vec<Device>,
+    /// 各来源最近一次列出的设备，按来源的顺序；重新列时先保留，列好了再换。
+    found: Vec<(Source, Vec<Device>)>,
+    /// 还没有列好的来源。
+    pending: Vec<Source>,
+    /// 每写入一次加一，界面线程据此知道有没有新的结果。
+    changes: u64,
+}
+
+/// 锁住列设备的进度；写入的线程中途出错时照样使用（写入只是换掉一项）。
+fn lock(scan: &Mutex<DeviceScan>) -> MutexGuard<'_, DeviceScan> {
+    scan.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// 记下第 `load` 次列设备时来源 `source` 列出的设备 `devices`；已经开始了新的一次时丢弃。
+fn record_devices(scan: &Mutex<DeviceScan>, load: u64, source: Source, devices: Vec<Device>) {
+    let mut scan = lock(scan);
+    if scan.load != load {
+        return;
+    }
+    match scan.found.iter_mut().find(|(s, _)| *s == source) {
+        Some((_, found)) => *found = devices,
+        None => {
+            scan.found.push((source, devices));
+            scan.found.sort_by_key(|(source, _)| *source);
+        }
+    }
+    scan.pending.retain(|s| *s != source);
+    scan.changes += 1;
+}
+
+/// 设备菜单和标签栏上表示设备 `device` 的图标：手机、平板、电脑或浏览器。
+pub(crate) fn device_icon(device: Option<&Device>) -> crate::icons::Icon {
+    use crate::icons::Icon;
+    match device.map(|device| (device.platform, device.kind)) {
+        Some((_, DeviceKind::Tablet)) => Icon::Tablet,
+        Some((_, DeviceKind::Computer) | (Platform::Desktop, _)) => Icon::Monitor,
+        Some((_, DeviceKind::Browser) | (Platform::Web, _)) => Icon::Globe,
+        _ => Icon::Smartphone,
+    }
 }
 
 impl RunConfigs {
@@ -474,51 +520,132 @@ impl App {
         });
     }
 
-    /// 在后台重新列出设备，列好后在界面线程上调用 `after`；项目中没有应用模块时直接调用。
-    fn reload_devices_then(&mut self, after: impl FnOnce(&mut App) + 'static) {
-        self.run.device_loads += 1;
-        self.run.device_after.push(Box::new(after));
-        let load = self.run.device_loads;
-        let platforms = self.run.platforms.clone();
+    /// 在后台重新列出设备：各来源各自列，列好一个就换上它的设备（见 [`Self::devices_scanned`]），
+    /// 之前列出的先留着；已经在列时不重复。项目中没有应用模块时只是清空。
+    pub(in crate::app) fn scan_devices(&mut self) {
+        if self.run.scanning {
+            return;
+        }
+        let sources = Source::for_platforms(&self.run.platforms);
         let root = self.editor.root().map(Path::to_path_buf);
-        let Some(root) = root.filter(|_| !platforms.is_empty()) else {
-            self.devices_listed(Vec::new());
+        let Some(root) = root.filter(|_| !sources.is_empty()) else {
+            self.reset_device_scan();
+            self.run.devices_listed = true;
+            self.finish_device_waits();
             return;
         };
+        let load = {
+            let mut scan = lock(&self.run.scan);
+            scan.load += 1;
+            scan.found.retain(|(source, _)| sources.contains(source));
+            scan.pending.clone_from(&sources);
+            scan.changes += 1;
+            scan.load
+        };
+        self.run.scanning = true;
         // 测试中用给定的设备，不运行 `adb`、`xcrun`。
         #[cfg(test)]
         {
-            let _ = (root, load);
-            let devices = self.run.test_devices.iter();
-            let devices = devices.filter(|d| platforms.contains(&d.platform)).cloned();
-            self.devices_listed(devices.collect());
+            let _ = root;
+            for source in sources
+                .into_iter()
+                .filter(|s| !self.run.test_held.contains(s))
+            {
+                let devices = self.run.test_devices.iter();
+                let devices = devices.filter(|device| test_source(device) == source);
+                record_devices(&self.run.scan, load, source, devices.cloned().collect());
+            }
+            self.devices_scanned();
         }
-        // 列设备要等 `adb`、`xcrun` 结束，用单独的线程。
+        // 列设备要等 `adb`、`xcrun` 结束，每个来源一个线程，互不等待。
         #[cfg(not(test))]
-        {
-            let sender = self.run.device_results.0.clone();
+        for source in sources {
+            let scan = Arc::clone(&self.run.scan);
+            let root = root.clone();
             self.spawn_blocking_then(UserEvent::RunConfigsLoaded, move || {
-                let devices = discover_devices(&root, &platforms);
-                let _ = sender.send(ListedDevices {
-                    load,
-                    platforms,
-                    devices,
-                });
+                record_devices(&scan, load, source, source.discover(&root));
             });
         }
     }
 
-    /// 换上列好的设备，再做等着它的事。
-    fn devices_listed(&mut self, devices: Vec<Device>) {
-        let changed = self.run.devices != devices;
+    /// 清空列出的设备，作废还在列的（换了目录、平台变了）。
+    fn reset_device_scan(&mut self) {
+        let changes = {
+            let mut scan = lock(&self.run.scan);
+            scan.load += 1;
+            scan.found.clear();
+            scan.pending.clear();
+            scan.changes += 1;
+            scan.changes
+        };
+        self.run.scan_seen = changes;
+        self.run.devices.clear();
+        self.run.devices_listed = false;
+        self.run.scanning = false;
+        self.run.device_after.clear();
+    }
+
+    /// 取走后台新列出的设备：返回设备或「正在查找」有没有变化。
+    ///
+    /// 系统菜单打开期间也会调用（见 [`App::open_context_menu`]），只换数据，不重画、不运行。
+    pub(in crate::app) fn sync_scanned_devices(&mut self) -> bool {
+        let (devices, pending, changes) = {
+            let scan = lock(&self.run.scan);
+            if scan.changes == self.run.scan_seen {
+                return false;
+            }
+            let found = scan.found.iter().flat_map(|(_, devices)| devices.iter());
+            (
+                found.cloned().collect::<Vec<_>>(),
+                !scan.pending.is_empty(),
+                scan.changes,
+            )
+        };
+        self.run.scan_seen = changes;
+        let changed = self.run.devices != devices || self.run.scanning != pending;
         self.run.devices = devices;
-        self.run.devices_listed = true;
-        if changed {
+        self.run.scanning = pending;
+        if !pending {
+            self.run.devices_listed = true;
+        }
+        changed
+    }
+
+    /// 后台列好一个来源后：换上设备并重画，打开着的窗口内设备菜单换上新的各项，再让等着设备的
+    /// 命令看看它的设备到了没有。
+    fn devices_scanned(&mut self) {
+        if self.sync_scanned_devices() {
+            self.refresh_device_popup();
             self.relayout();
             self.request_redraw();
         }
+        self.finish_device_waits();
+    }
+
+    /// 做等着设备的事；还没等到的会自己再排上。
+    fn finish_device_waits(&mut self) {
         for after in std::mem::take(&mut self.run.device_after) {
             after(self);
+        }
+    }
+
+    /// 窗口内的设备菜单开着时（macOS 以外的平台）换上新的各项。
+    fn refresh_device_popup(&mut self) {
+        let open = self.overlays.context_menu.as_ref();
+        if !open.is_some_and(|menu| menu.target == MenuTarget::RunDevices && menu.popup.is_some()) {
+            return;
+        }
+        let entries = self.run_device_entries();
+        let rows = self.popup_rows(&entries, crate::keymap::Context::Other, &mut 0);
+        if let Some(menu) = self.overlays.context_menu.as_mut() {
+            menu.entries = entries;
+            if let Some(level) = menu
+                .popup
+                .as_mut()
+                .and_then(|popup| popup.levels.first_mut())
+            {
+                level.rows = rows;
+            }
         }
     }
 
@@ -543,16 +670,7 @@ impl App {
                 self.run.after.clear();
             }
         }
-        while let Ok(listed) = self.run.device_results.1.try_recv() {
-            if listed.load != self.run.device_loads {
-                continue;
-            }
-            if self.run.platforms == listed.platforms {
-                self.devices_listed(listed.devices);
-            } else {
-                self.run.device_after.clear();
-            }
-        }
+        self.devices_scanned();
     }
 
     /// 换上读好的运行配置，报告其中新出现的问题，再做等着它的事。
@@ -565,14 +683,13 @@ impl App {
         let changed = self.run.list != list;
         self.run.list = list;
         // 平台变了（打开了别的目录、加了模块）时重新列出设备。
-        if self.run.platforms != platforms || !self.run.devices_listed {
+        let changed_platforms = self.run.platforms != platforms;
+        if changed_platforms {
             self.run.platforms = platforms;
-            self.run.devices.clear();
-            self.run.devices_listed = false;
-            self.run.device_after.clear();
-            if !self.run.platforms.is_empty() {
-                self.reload_devices_then(|_| {});
-            }
+            self.reset_device_scan();
+        }
+        if (changed_platforms || !self.run.devices_listed) && !self.run.platforms.is_empty() {
+            self.scan_devices();
         }
         if self.run.problems != problems {
             if let Some(problem) = problems.first() {
@@ -606,9 +723,7 @@ impl App {
         self.run.list.clear();
         self.run.after.clear();
         self.run.platforms.clear();
-        self.run.devices.clear();
-        self.run.devices_listed = false;
-        self.run.device_after.clear();
+        self.reset_device_scan();
         self.reload_run_configs();
     }
 
@@ -710,14 +825,17 @@ impl App {
             );
             return;
         }
+        // 在设备上运行的命令：选中的设备还没列出来、还在列时等它（各来源列好一个就看一次）。
         let device = entry.target.as_ref().is_some_and(|target| target.device);
-        if device && !self.run.devices_listed {
-            self.reload_devices_then(move |app| {
-                if app.run.devices_listed {
-                    app.run_entry(entry);
-                }
-            });
-            return;
+        let ready = (self.run.device()).is_some_and(|d| Some(d.platform) == entry.platform());
+        if device && !ready && (self.run.scanning || !self.run.devices_listed) {
+            self.scan_devices();
+            if self.run.scanning {
+                self.run
+                    .device_after
+                    .push(Box::new(move |app| app.run_entry(entry)));
+                return;
+            }
         }
         let (key, approval) = approval_of(&entry);
         let trusted = self.state.command_approved(&key, &approval);
@@ -908,14 +1026,14 @@ impl App {
                 }
             }),
             RunButton::Sync => self.run_sync(),
-            RunButton::Device => self.reload_devices_then(|app| {
-                let at = app.run_button_menu_at(RunButton::Device);
-                if let Some(at) = at.filter(|_| !app.run.devices.is_empty()) {
-                    app.open_button_menu(MenuButton::RunDevices, MenuTarget::RunDevices, at);
-                } else if at.is_some() {
-                    app.notify(NoticeKind::Warning, t!("terminal-run-no-devices"));
+            RunButton::Device => {
+                // 立即打开菜单：已经列出的设备先显示，同时在后台重新列，列到的随到随补，菜单最后
+                // 一行是「正在查找」。
+                self.scan_devices();
+                if let Some(at) = self.run_button_menu_at(RunButton::Device) {
+                    self.open_button_menu(MenuButton::RunDevices, MenuTarget::RunDevices, at);
                 }
-            }),
+            }
         }
     }
 
@@ -977,6 +1095,13 @@ impl App {
                 entries.push(MenuEntry::Separator);
             }
             entries.push(MenuEntry::Item(MenuCommand::RunDevice(i), device.ready));
+        }
+        // 还在列时最后一行是「正在查找」（系统菜单上转圈），列完了一台也没有时说明没有找到。
+        if self.run.scanning {
+            entries.push(MenuEntry::Separator);
+            entries.push(MenuEntry::Item(MenuCommand::RunDevicesLoading, false));
+        } else if entries.is_empty() {
+            entries.push(MenuEntry::Item(MenuCommand::RunNoDevices, false));
         }
         entries
     }
@@ -1114,3 +1239,28 @@ mod script;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+impl App {
+    /// 测试用：让先不返回的来源 `source`（见 [`RunConfigs::test_held`]）列好它的设备。
+    pub(crate) fn release_test_source(&mut self, source: Source) {
+        self.run.test_held.retain(|held| *held != source);
+        let load = lock(&self.run.scan).load;
+        let devices = self.run.test_devices.iter();
+        let devices = devices.filter(|device| test_source(device) == source);
+        record_devices(&self.run.scan, load, source, devices.cloned().collect());
+        self.devices_scanned();
+    }
+}
+
+/// 测试中给定的设备 `device` 来自哪个来源。
+#[cfg(test)]
+fn test_source(device: &Device) -> Source {
+    match (device.platform, device.kind) {
+        (Platform::Ios, DeviceKind::Emulator | DeviceKind::Off) => Source::Simulators,
+        (platform, _) => {
+            let sources = Source::for_platforms(&[platform]);
+            sources.first().copied().unwrap_or(Source::Host)
+        }
+    }
+}

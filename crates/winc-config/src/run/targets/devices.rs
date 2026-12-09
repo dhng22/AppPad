@@ -48,18 +48,72 @@ pub enum DeviceKind {
 /// 等一个程序最多等多久。
 const TIMEOUT: Duration = Duration::from_secs(6);
 
-/// 列出 `platforms` 的设备；`root` 是项目目录（读取 `local.properties` 中的 Android SDK 位置）。
-pub fn discover_devices(root: &Path, platforms: &[Platform]) -> Vec<Device> {
-    let mut devices = Vec::new();
-    for platform in platforms {
-        match platform {
-            Platform::Android => devices.extend(android(root)),
-            Platform::Ios => devices.extend(ios()),
-            Platform::Desktop => devices.extend(host()),
-            Platform::Web => devices.extend(browsers()),
+/// 设备的一个来源：各自运行各自的工具（`adb`、`xcrun` 等），互不等待，先列好的先显示。
+///
+/// 顺序就是设备在菜单中的顺序：Android、iOS、这台电脑、浏览器。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Source {
+    /// 连着的 Android 手机和开着的模拟器（`adb devices`），以及没有开的模拟器（AVD）。
+    Android,
+    /// 连着的 iPhone、iPad（`xcrun devicectl`，要几秒）。
+    Ios,
+    /// iOS 模拟器（`xcrun simctl`）。
+    Simulators,
+    /// 这台电脑。
+    Host,
+    /// 装了的浏览器。
+    Browsers,
+}
+
+impl Source {
+    /// 项目中有 `platforms` 这些平台的应用时要列的来源，按菜单中的顺序。
+    pub fn for_platforms(platforms: &[Platform]) -> Vec<Source> {
+        let mut sources: Vec<Source> = (platforms.iter())
+            .flat_map(|platform| match platform {
+                Platform::Android => &[Source::Android][..],
+                Platform::Ios if cfg!(target_os = "macos") => &[Source::Ios, Source::Simulators],
+                Platform::Ios => &[],
+                Platform::Desktop => &[Source::Host],
+                Platform::Web => &[Source::Browsers],
+            })
+            .copied()
+            .collect();
+        sources.sort();
+        sources.dedup();
+        sources
+    }
+
+    /// 这一来源的设备所属的平台。
+    pub fn platform(self) -> Platform {
+        match self {
+            Source::Android => Platform::Android,
+            Source::Ios | Source::Simulators => Platform::Ios,
+            Source::Host => Platform::Desktop,
+            Source::Browsers => Platform::Web,
         }
     }
-    devices
+
+    /// 列出这一来源的设备：会运行外部工具，可能要几秒，在后台线程上调用。
+    pub fn discover(self, root: &Path) -> Vec<Device> {
+        let xcrun = Path::new("/usr/bin/xcrun");
+        match self {
+            Source::Android => android(root),
+            Source::Ios => physical_ios(xcrun),
+            Source::Simulators => {
+                let list = ["simctl", "list", "devices", "available", "-j"];
+                parse_simulators(&output(xcrun, &list).unwrap_or_default())
+            }
+            Source::Host => host(),
+            Source::Browsers => browsers(),
+        }
+    }
+}
+
+/// 依次列出项目中各平台（`platforms`）可用的设备（见 [`Source`]）。
+pub fn discover_devices(root: &Path, platforms: &[Platform]) -> Vec<Device> {
+    (Source::for_platforms(platforms).into_iter())
+        .flat_map(|source| source.discover(root))
+        .collect()
 }
 
 /// 没有选过设备或选的设备不在了时默认用的：连着的手机，运行中的模拟器，这台电脑，浏览器，最后是
@@ -289,17 +343,6 @@ fn tablet(name: &str) -> bool {
 }
 
 // ── iOS ──────────────────────────────────────────────────────────────────────────────────────
-
-fn ios() -> Vec<Device> {
-    if !cfg!(target_os = "macos") {
-        return Vec::new();
-    }
-    let xcrun = Path::new("/usr/bin/xcrun");
-    let mut devices = physical_ios(xcrun);
-    let text = output(xcrun, &["simctl", "list", "devices", "available", "-j"]).unwrap_or_default();
-    devices.extend(parse_simulators(&text));
-    devices
-}
 
 /// 连着的 iPhone 和 iPad（`xcrun devicectl list devices`）。
 fn physical_ios(xcrun: &Path) -> Vec<Device> {

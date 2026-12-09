@@ -92,8 +92,11 @@ fn opening_and_closing_a_folder_switches_the_search_scope() {
     assert!(app.hits.search_open_folder.is_none());
     assert!(app.panel_parts().open_toggle.w > 0.0);
 
+    // 关掉目录后没有文件树，侧栏开关不能打开侧栏（见 `App::has_file_tree`）；搜索仍可打开。
     app.close_folder_now();
     app.toggle_sidebar();
+    assert!(!app.sidebar_open());
+    app.open_global_search(false);
     paint(&mut app);
     assert!(app.editor.workspace.is_none());
     assert_eq!(app.panels.sidebar.view, SidebarView::Search);
@@ -104,4 +107,48 @@ fn opening_and_closing_a_folder_switches_the_search_scope() {
     click(&mut app, center(query));
     assert_eq!(app.focus, Focus::GlobalQuery);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// 没有目录的窗口（单独打开的文件）没有文件树：侧栏收起、开关不显示，标签从开关的位置开始；切换
+/// 侧栏、显示文件树和提交视图都不可用。跨打开的文件搜索仍可打开侧栏（只有搜索一段，这时有开关，
+/// 可以收起）。打开目录后文件树回来。
+#[test]
+fn a_window_without_a_folder_has_no_file_tree() {
+    use crate::keymap::Action;
+    let dir = sample_folder("no-file-tree");
+    let mut app = blank_app(false);
+    app.set_sidebar(true);
+    app.open_path(&dir.join("short.rs"));
+    assert!(!app.has_file_tree());
+    assert!(!app.sidebar_open());
+    assert_eq!(app.layout.sidebar_button.w, 0.0);
+    shoot(&mut app, "apppad-lone-file");
+    let actions = [
+        Action::ToggleSidebar,
+        Action::ShowFiles,
+        Action::ShowCommit,
+        Action::FocusSidebar,
+    ];
+    for action in actions {
+        assert!(!app.action_available(action), "{action:?}");
+    }
+    app.toggle_sidebar();
+    app.show_files();
+    app.show_commit();
+    assert!(!app.sidebar_open());
+
+    app.open_global_search(false);
+    assert!(app.sidebar_open());
+    assert_eq!(app.panels.sidebar.view, SidebarView::Search);
+    assert_eq!(app.sidebar_views(), [SidebarView::Search]);
+    assert!(app.layout.sidebar_button.w > 0.0, "搜索开着时可以收起");
+    app.toggle_sidebar();
+    assert!(!app.sidebar_open());
+
+    app.open_folder_now(&dir);
+    assert!(app.has_file_tree());
+    app.show_files();
+    assert!(app.sidebar_open());
+    assert_eq!(app.panels.sidebar.view, SidebarView::Files);
+    assert!(app.layout.sidebar_button.w > 0.0);
 }

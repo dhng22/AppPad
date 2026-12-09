@@ -9,7 +9,7 @@ use super::*;
 
 /// 菜单中一项需要的数据，由 `Prepared` 持有，弹出菜单时借给系统菜单。
 #[cfg(target_os = "macos")]
-struct Prepared {
+pub(super) struct Prepared {
     label: MenuLabel,
     /// 快捷键的按键字符和修饰键位。
     key: (String, usize),
@@ -26,7 +26,7 @@ struct Prepared {
 
 #[cfg(target_os = "macos")]
 impl Prepared {
-    fn item(&self) -> crate::macos::MenuItem<'_> {
+    pub(super) fn item(&self) -> crate::macos::MenuItem<'_> {
         crate::macos::MenuItem {
             title: &self.label.title,
             subtitle: self.label.subtitle.as_deref(),
@@ -1320,6 +1320,8 @@ impl App {
         } else {
             Vec::new()
         };
+        #[cfg(target_os = "macos")]
+        let live_devices = target == MenuTarget::RunDevices;
         self.overlays.context_menu = Some(ContextMenu {
             target,
             entries: entries.clone(),
@@ -1366,7 +1368,11 @@ impl App {
                 right_aligned,
                 min_width: f64::from(min_width) * zoom,
             };
-            crate::macos::popup_menu(&window, &items, place);
+            if live_devices {
+                self.pop_up_device_menu(&window, &items, place, &entries, context);
+            } else {
+                crate::macos::popup_menu(&window, &items, place);
+            }
             // 菜单关闭后才返回，系统跟踪菜单时收走了这次按下的松开：它保持的布局到此结束。
             self.end_pane_hold_after_press();
         }
@@ -1377,7 +1383,7 @@ impl App {
     /// 菜单项按显示顺序从 1 起编号，和 [`MenuEntry::command_at`] 数的一样。
     /// `numbered` 是已经编到的号。
     #[cfg(target_os = "macos")]
-    fn prepare_menu(
+    pub(super) fn prepare_menu(
         &mut self,
         entries: &[MenuEntry],
         context: Context,

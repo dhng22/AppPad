@@ -218,8 +218,11 @@ fn opening_another_folder_follows_the_new_window_setting() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 拖到程序坞图标上、「打开方式」交来的文件：开着它所在目录的窗口收下；不在任何开着的目录里的
+/// 文件单独开（停在开始页上的空窗口，没有时新建窗口），不交给开着别的项目的当前窗口，也不打开
+/// 文件所在的目录。再次打开时切到已经开着它的窗口。
 #[test]
-fn dropped_on_the_dock_icon_open_in_the_window_that_has_them_or_the_current_one() {
+fn dropped_on_the_dock_icon_open_in_the_window_that_has_them_or_their_own() {
     let (mut winc, a, b, dir) = two_windows("windows-dock");
     winc.settle_for_test();
     let src = winc_config::files::canonicalize(dir.join("src")).unwrap();
@@ -228,16 +231,23 @@ fn dropped_on_the_dock_icon_open_in_the_window_that_has_them_or_the_current_one(
     // 开着它所在目录的窗口收下。
     assert_eq!(winc.window_for_test(&[target(&src.join("main.rs"))]), Ok(a));
 
-    // 项目外的文件：交给当前窗口，窗口打开的目录不变，也不打开文件所在的目录。
+    // 项目外的文件：哪个窗口是当前窗口都交给空着的窗口 b。
     let elsewhere = winc_config::files::canonicalize(&dir).unwrap();
     let file = elsewhere.join("a.txt");
-    for (key, root) in [(a, Some(src.clone())), (b, None)] {
+    for key in [a, b] {
         winc.set_active(key);
-        assert_eq!(winc.window_for_test(&[target(&file)]), Ok(key));
-        winc.app(key).open_files(&[target(&file)]);
-        assert_eq!(winc.app(key).editor.root(), root.as_deref());
+        assert_eq!(winc.window_for_test(&[target(&file)]), Ok(b));
     }
+    winc.app(b).open_files(&[target(&file)]);
+    assert_eq!(winc.app(b).editor.root(), None, "不打开文件所在的目录");
+    assert_eq!(winc.app(a).editor.root(), Some(src.as_path()));
     winc.settle_for_test();
+
+    // 再打开它：切到开着它的窗口。别的文件没有空着的窗口了：新建窗口。
+    winc.set_active(a);
+    assert_eq!(winc.window_for_test(&[target(&file)]), Ok(b));
+    let other_file = elsewhere.join("b.txt");
+    assert_eq!(winc.window_for_test(&[target(&other_file)]), Err(None));
 
     // 目录不交给已有标签的窗口：没有空着的窗口时新建窗口打开。
     let other = search_folder("windows-dock-other");
@@ -250,7 +260,64 @@ fn dropped_on_the_dock_icon_open_in_the_window_that_has_them_or_the_current_one(
     let _ = std::fs::remove_dir_all(&other);
 }
 
-/// 本机的文件不交给远端主机的窗口：交给最近成为当前窗口的本机窗口，没有本机窗口时新建窗口。
+/// Note mode（单独打开文件、程序坞菜单的「Note Mode」开的窗口）关掉最后一个标签时窗口随之关闭，
+/// 不回到开始页；normal mode 的空窗口关掉最后一个标签时留在开始页。打开目录后转为 normal mode。
+#[test]
+fn closing_the_last_tab_of_a_note_window_closes_it() {
+    let (mut winc, a, b, dir) = two_windows("windows-note");
+    winc.settle_for_test();
+    let file = winc_config::files::canonicalize(&dir)
+        .unwrap()
+        .join("a.txt");
+    let target = crate::cli::Target::path(file);
+
+    // 「Note Mode」：一个未命名的标签；再单独打开的文件也在这里。关掉两个标签后窗口关闭。
+    winc.app(b).start_note();
+    assert!(winc.app(b).note_mode());
+    assert_eq!(winc.app(b).editor.documents.len(), 1);
+    assert!(winc.app(b).editor.documents[0].path.is_none());
+    winc.app(b).open_files(std::slice::from_ref(&target));
+    winc.app(b).close_tab(0);
+    winc.settle_for_test();
+    assert_eq!(winc.keys(), [a, b], "还有标签");
+    winc.app(b).close_tab(0);
+    winc.settle_for_test();
+    assert_eq!(winc.keys(), [a], "最后一个标签关掉，窗口随之关闭");
+
+    // normal mode 的空窗口：关掉最后一个标签回到开始页。
+    let c = winc.add_detached(blank_app(false));
+    winc.app(c).new_file();
+    winc.app(c).close_tab(0);
+    winc.settle_for_test();
+    assert_eq!(winc.keys(), [a, c]);
+    assert!(!winc.app(c).window.hidden && winc.app(c).is_blank());
+
+    // note mode 的窗口打开了目录：转为 normal mode，有文件树。
+    let d = winc.add_detached(blank_app(false));
+    winc.app(d).enter_note_mode();
+    winc.app(d).open_files(std::slice::from_ref(&target));
+    assert!(winc.app(d).note_mode() && !winc.app(d).has_file_tree());
+    winc.app(d).open_folder_now(&dir);
+    assert!(!winc.app(d).note_mode() && winc.app(d).has_file_tree());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 只剩一个 note mode 的窗口时关掉最后一个标签：macOS 上窗口关闭（隐藏，应用留在程序坞中），
+/// 之后重新显示时是 normal mode 的开始页。
+#[cfg(target_os = "macos")]
+#[test]
+fn the_last_note_window_hides_and_comes_back_in_normal_mode() {
+    let mut winc = Winc::new(None, None);
+    let key = winc.add_detached(blank_app(false));
+    winc.app(key).start_note();
+    winc.app(key).close_tab(0);
+    winc.settle_for_test();
+    assert_eq!(winc.keys(), [key]);
+    assert!(winc.app(key).window.hidden);
+    assert!(!winc.app(key).note_mode());
+}
+
+/// 本机的文件不交给远端主机的窗口（连接中、空着的也不交）：交给空着的本机窗口，没有时新建窗口。
 #[cfg(unix)]
 #[test]
 fn local_files_skip_windows_on_a_remote_host() {
@@ -264,13 +331,12 @@ fn local_files_skip_windows_on_a_remote_host() {
         .unwrap()
         .join("a.txt");
 
-    for local in [b, a] {
-        winc.set_active(local);
-        winc.set_active(c);
-        assert_eq!(winc.window_for_test(&[target(&file)]), Ok(local));
+    for active in [a, b, c] {
+        winc.set_active(active);
+        assert_eq!(winc.window_for_test(&[target(&file)]), Ok(b));
     }
     // 开着文件所在目录的窗口仍然优先。
-    winc.set_active(b);
+    winc.set_active(c);
     let src = winc_config::files::canonicalize(dir.join("src")).unwrap();
     assert_eq!(winc.window_for_test(&[target(&src.join("main.rs"))]), Ok(a));
 

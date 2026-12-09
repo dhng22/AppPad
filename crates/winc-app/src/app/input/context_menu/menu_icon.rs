@@ -22,13 +22,17 @@ pub(crate) enum MenuIcon {
     /// 目录菜单中的文件、语言菜单中的语言：文件类型的记号和它在深色、浅色配色下的颜色（同
     /// 文件树）。
     File(icons::FileGlyph, [u32; 2]),
+    /// 设备菜单中的设备：手机、平板、电脑或浏览器（同标签栏上的设备按钮）。
+    Device(icons::Icon),
 }
 
 impl MenuIcon {
     /// 图标位的逻辑尺寸（宽，高）。
     pub(crate) fn size(self) -> (f32, f32) {
         match self {
-            MenuIcon::Tab(_) | MenuIcon::File(..) => (TAB_LIST_ICON, TAB_LIST_ICON),
+            MenuIcon::Tab(_) | MenuIcon::File(..) | MenuIcon::Device(_) => {
+                (TAB_LIST_ICON, TAB_LIST_ICON)
+            }
             MenuIcon::Folder | MenuIcon::Folders | MenuIcon::Server => MENU_ICON,
         }
     }
@@ -51,6 +55,12 @@ impl App {
                 .get(i)
                 .map(|folder| self.recent_menu_icon(folder)),
             MenuCommand::GroupFolder(..) => Some(MenuIcon::Folder),
+            MenuCommand::RunDevice(i) => {
+                let device = self.run.devices.get(i)?;
+                Some(MenuIcon::Device(crate::app::terminal::run::device_icon(
+                    Some(device),
+                )))
+            }
             MenuCommand::ShowTab(i) | MenuCommand::CompareWithTab(i) => {
                 self.editor.documents.get(i).map(|_| MenuIcon::Tab(i))
             }
@@ -96,6 +106,10 @@ impl App {
                 clip,
             ),
             MenuIcon::Folder => icons::folder(frame, (x, y), false, self.palette.folder, clip),
+            MenuIcon::Device(icon) => {
+                let center = (x + w / 2.0, y + h / 2.0);
+                icons::run_icon(frame, icon, center, self.palette.text_muted, clip);
+            }
             MenuIcon::Folders => icons::folders(frame, (x, y), self.palette.folder, clip),
             MenuIcon::File(glyph, [dark, light]) => {
                 let color = cpui_render::Color::hex(if self.palette.dark { dark } else { light });

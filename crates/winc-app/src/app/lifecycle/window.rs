@@ -418,6 +418,7 @@ impl App {
         } else {
             0
         };
+        self.fit_sidebar_to_folder();
         let (panel, shown) = (self.panels.sidebar.width, self.sidebar_shown());
         self.layout = Layout::compute(
             w,
@@ -429,6 +430,16 @@ impl App {
             self.gutter_width(),
             status_height,
         );
+        // 没有侧栏开关时（没有文件树的窗口，见 `App::has_file_tree`）标签从开关的位置开始。
+        if !self.sidebar_button_shown() {
+            let button = std::mem::take(&mut self.layout.sidebar_button);
+            let tabs = &mut self.layout.tabs;
+            let x = (self.layout.top_bar.x + crate::theme::TAB_INSET).max(button.x);
+            if x < tabs.x {
+                tabs.w += tabs.x - x;
+                tabs.x = x;
+            }
+        }
         // 缩略图的行高取整到物理像素，行与行之间不出现半个像素的接缝；至少两个物理像素，微缩
         // 字形才有笔画可见。
         self.layout.minimap_row_height = (MINIMAP_ROW * scale).floor().max(2.0) / scale;
@@ -1113,6 +1124,8 @@ pub struct WindowState {
     ///
     /// macOS 上关闭窗口不退出应用，点击程序坞中的图标时重新显示窗口。
     pub(crate) hidden: bool,
+    /// 窗口是否为 note mode 开的（见 `App::note_mode`）；打开目录、关闭窗口时清除。
+    pub(in crate::app) note: bool,
     /// 窗口正常显示（未最大化、全屏或最小化）时的大小和位置，关闭时记录。
     ///
     /// 最小化期间不更新；从最小化的窗口打开新窗口时按该位置错开（见 `App::cascade_from`）。
@@ -1157,6 +1170,7 @@ impl Default for WindowState {
             controls: false,
             focused: true,
             hidden: false,
+            note: false,
             frame: None,
             frame_due: None,
             occluded: false,

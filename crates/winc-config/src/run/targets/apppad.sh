@@ -327,6 +327,35 @@ follow_logcat() {
     done
 }
 
+# The output-metadata.json that lists the APKs of variant $1 (like "freeDebug") of the module in
+# $dir, as Android Studio finds it: through the listing redirect that the Android Gradle plugin
+# writes for the IDE (the APKs are under build/intermediates/apk with recent plugins, and only
+# under build/outputs/apk with older ones), else the newest listing of that variant.
+apk_listing() {
+    local name redirect rel listing f
+    name=$(uncap "$1")
+    redirect=$(find "$dir/build/intermediates/apk_ide_redirect_file/$name" -name redirect.txt 2>/dev/null | head -n 1)
+    if [ -n "$redirect" ]; then
+        rel=$(sed -n 's/^listingFile=//p' "$redirect" | head -n 1)
+        case $rel in
+            /*) listing=$rel ;;
+            ?*) listing="$(cd "$(dirname "$redirect")" && cd "$(dirname "$rel")" 2>/dev/null && pwd)/$(basename "$rel")" ;;
+        esac
+        [ -f "$listing" ] && { printf '%s\n' "$listing"; return; }
+    fi
+    find "$dir/build/intermediates/apk" "$dir/build/outputs/apk" -name output-metadata.json 2>/dev/null |
+        while read -r f; do
+            grep -q "\"variantName\"[[:space:]]*:[[:space:]]*\"$name\"" "$f" &&
+                printf '%s %s\n' "$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f")" "$f"
+        done | sort -rn | head -n 1 | cut -d' ' -f2-
+}
+
+# The APK files (full paths) listed in output-metadata.json $1, one per line.
+listed_apks() {
+    sed -n 's/.*"outputFile"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" |
+        while read -r f; do printf '%s/%s\n' "$(dirname "$1")" "$f"; done
+}
+
 do_android_run() {
     build_type=${1:-debug}
     find_module
@@ -342,20 +371,15 @@ do_android_run() {
     bold "▶ $module:assemble$variant → $name"
     gradlew "$module:assemble$variant" ${abis:+"-Pandroid.injected.build.abi=$abis"} || fail "Build failed."
 
-    local metas meta apk files f primary
-    metas=$(find "$dir/build/outputs/apk" -name output-metadata.json -path "*/$build_type/*" 2>/dev/null)
-    [ -n "$flavor" ] && metas=$(printf '%s\n' "$metas" | grep "/$flavor/")
-    meta=$(printf '%s\n' "$metas" | while read -r f; do
-        [ -n "$f" ] && printf '%s %s\n' "$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f")" "$f"
-    done | sort -rn | head -n 1 | cut -d' ' -f2-)
-    [ -n "$meta" ] || fail "Built, but no APK found under $dir/build/outputs/apk."
+    local meta apk files primary
+    meta=$(apk_listing "$variant")
+    [ -n "$meta" ] || fail "Built, but Gradle listed no APK for $variant (looked in $dir/build/intermediates/apk and $dir/build/outputs/apk)."
     appid=$(sed -n 's/.*"applicationId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$meta" | head -n 1)
-    files=$(sed -n 's/.*"outputFile"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$meta")
+    files=$(listed_apks "$meta")
     primary=${abis%%,*}
     apk=$(printf '%s\n' "$files" | grep -F -- "$primary" | head -n 1)
     [ -n "$apk" ] || apk=$(printf '%s\n' "$files" | grep -i universal | head -n 1)
     [ -n "$apk" ] || apk=$(printf '%s\n' "$files" | head -n 1)
-    apk="$(dirname "$meta")/$apk"
     [ -f "$apk" ] || fail "APK missing: $apk"
 
     bold "▶ Installing $(basename "$apk") on $name"
@@ -399,9 +423,13 @@ do_android_build() {
     else
         bold "▶ $module:assemble$variant"
         gradlew "$module:assemble$variant" || fail "Build failed."
-        out=$(find "$dir/build/outputs/apk" -type d -path "*/$build_type" 2>/dev/null | head -n 1)
-        [ -n "$flavor" ] && out="$dir/build/outputs/apk/$flavor/$build_type"
-        files=$(ls -t "$out/"*.apk 2>/dev/null)
+        local meta
+        meta=$(apk_listing "$variant")
+        out="$dir/build/outputs/apk"
+        if [ -n "$meta" ]; then
+            out=$(dirname "$meta")
+            files=$(listed_apks "$meta" | while read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done)
+        fi
     fi
     [ -n "$files" ] || fail "Built, but nothing found in $out."
     ok "Built in ${SECONDS}s"

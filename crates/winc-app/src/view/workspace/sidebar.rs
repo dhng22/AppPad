@@ -1393,6 +1393,9 @@ pub(in crate::view) fn fold_chain(
 pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     let p = &*app.palette;
     let button = app.layout.sidebar_button;
+    if button.w <= 0.0 {
+        return;
+    }
     let open = app.sidebar_open();
 
     let hovered = app.pointer.hover == Hover::SidebarButton;

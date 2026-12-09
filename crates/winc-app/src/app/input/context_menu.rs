@@ -22,6 +22,8 @@ use crate::keymap::{self, Action, Context, Stroke};
 use crate::layout::hit;
 
 mod checks;
+#[cfg(target_os = "macos")]
+mod device_menu;
 mod labels;
 mod menu_icon;
 mod menus;
@@ -226,6 +228,10 @@ pub enum MenuCommand {
     RunSelect(usize),
     /// 选中第几台运行设备（`run.devices` 中的下标）。
     RunDevice(usize),
+    /// 设备菜单的最后一行：还在后台查找设备（不能选，系统菜单上转圈）。
+    RunDevicesLoading,
+    /// 设备菜单中唯一的一行：列完了，没有找到设备（不能选）。
+    RunNoDevices,
     /// 用第几个 shell 新建终端。
     NewTerminalShell(usize),
     /// 打开运行配置文件。
@@ -798,6 +804,8 @@ impl MenuCommand {
             MenuCommand::LspCodeActions => t!("cmd-lsp-code-actions"),
             MenuCommand::LspRename => t!("cmd-lsp-rename"),
             MenuCommand::LatexRunRc => t!("latex-rc-run"),
+            MenuCommand::RunDevicesLoading => t!("terminal-run-devices-loading"),
+            MenuCommand::RunNoDevices => t!("terminal-run-no-devices"),
             MenuCommand::ClearRecent => t!("menu-clear-recent"),
             MenuCommand::RemoveRecentFolder(_)
             | MenuCommand::OpenRecent(_)

@@ -21,6 +21,7 @@ menu-window-enter-full-screen = Enter Full Screen
 menu-window-minimize = Minimize
 menu-window-zoom = Zoom
 menu-window-bring-all-to-front = Bring All to Front
+menu-dock-note-mode = Note Mode
 
 ## Status bar menus
 
