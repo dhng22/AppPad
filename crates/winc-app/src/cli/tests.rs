@@ -376,3 +376,20 @@ fn a_path_that_lost_its_trailing_backslash_gets_it_back() {
     assert_eq!(unquoted("\""), None);
     assert_eq!(unquoted("a\"b\""), None);
 }
+
+/// `apppad://note` 新开 note mode 的窗口；不是打开文件的链接。
+#[test]
+fn the_note_link() {
+    for url in ["apppad://note", "APPPAD://note/", "apppad://note//"] {
+        assert!(super::is_note_link(url), "{url}");
+        assert_eq!(link(url), None);
+    }
+    for url in [
+        "apppad://notes",
+        "apppad://file/note",
+        "winc://note",
+        "note",
+    ] {
+        assert!(!super::is_note_link(url), "{url}");
+    }
+}

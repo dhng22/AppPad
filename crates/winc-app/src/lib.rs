@@ -292,6 +292,14 @@ pub fn run() {
     // 才处理。测量时不注册，样本文件只能由命令行指定。
     #[cfg(target_os = "macos")]
     if !silent {
+        // `apppad://note`（Note 应用）：和程序坞菜单的「Note Mode」一样新开 note mode 的窗口。
+        let note = event_loop.create_proxy();
+        macos::on_note_link(move || {
+            let _ = note.send_event(Envelope {
+                to: winc::Recipient::Active,
+                event: app::UserEvent::NewWindow(true),
+            });
+        });
         let proxy = event_loop.create_proxy();
         macos::on_open_files(move |targets| {
             let _ = proxy.send_event(Envelope {

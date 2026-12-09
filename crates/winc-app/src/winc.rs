@@ -5,6 +5,7 @@
 //! 送回的按发出它的窗口（[`WindowKey`]），属于整个应用的事件交给当前窗口。每处理完一个事件，
 //! 本层统一办理跨窗口的事情：新建窗口、切到前台（[`Request`]）、同步设置、去掉关掉的窗口。
 
+mod note;
 mod theme_watch;
 
 use std::cell::{Cell, RefCell};
@@ -1208,16 +1209,6 @@ impl Winc {
             .map(|slot| slot.key)
     }
 
-    /// 同 [`Self::blank_window`]，只要本机的窗口（不是 [`App::is_remote_window`]）。
-    fn blank_local_window(&self) -> Option<WindowKey> {
-        let active = self.active_key();
-        let blanks = (self.windows.iter())
-            .filter(|slot| slot.app.is_blank() && !slot.app.is_remote_window());
-        blanks
-            .min_by_key(|slot| Some(slot.key) != active)
-            .map(|slot| slot.key)
-    }
-
     /// 新建一个窗口；带 `folder` 时在里面打开它。
     ///
     /// 目录已经开在某个窗口里时切到那个窗口；关着的窗口（macOS 上关掉了最后一个窗口）先拿来用。
@@ -1373,16 +1364,7 @@ impl ApplicationHandler<Envelope> for Winc {
         match envelope.event {
             UserEvent::Launched(launch, answer) => self.launched(event_loop, *launch, answer),
             UserEvent::Opened(targets) => self.opened(event_loop, &targets),
-            // 程序坞菜单在别的应用位于前台时也能用，新建后还要把窗口切到前台。
-            UserEvent::NewWindow(note) => {
-                let key = self.new_window(event_loop, None, None, true);
-                if let Some(app) = key.and_then(|key| self.by_key(key)) {
-                    if note {
-                        app.start_note();
-                    }
-                    app.raise();
-                }
-            }
+            UserEvent::NewWindow(note) => self.open_new_window(event_loop, note),
             UserEvent::UpdateFound(version) => {
                 *self.shared.update.borrow_mut() = version;
                 for slot in &mut self.windows {
