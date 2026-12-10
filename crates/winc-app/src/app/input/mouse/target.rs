@@ -335,6 +335,7 @@ impl App {
             Target::CombinedBody => Hover::None,
             Target::Log(target) => Hover::Log(target),
             Target::Start(action) => Hover::Start(action),
+            Target::GitHome(hit) => Hover::GitHome(hit),
             Target::Sticky(row) => Hover::Sticky(row.depth),
             Target::Folded(line) => Hover::Folded(line),
             Target::HttpRun(line) => Hover::HttpRun(line),
@@ -704,6 +705,9 @@ impl App {
         }
         if let Some(action) = hit(&self.hits.start, x, y) {
             return Target::Start(action);
+        }
+        if let Some(part) = hit(&self.hits.git_home, x, y) {
+            return Target::GitHome(part);
         }
         if let Some(row) = self.sticky_at(x, y) {
             return Target::Sticky(row);
@@ -1438,6 +1442,8 @@ pub(super) enum Target {
     Diff(crate::app::DiffTarget),
     Log(crate::app::git::log::LogTarget),
     Start(crate::app::StartAction),
+    /// git mode 的窗口里本机仓库列表上的搜索框或一行。
+    GitHome(crate::app::git::home::GitHomeHit),
     Sticky(crate::app::editor::sticky::StickyRow),
     /// 折叠处，参数为行号（从 0 起）。
     Folded(usize),

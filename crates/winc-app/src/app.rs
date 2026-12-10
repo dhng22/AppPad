@@ -486,6 +486,8 @@ pub enum Focus {
     TerminalRename,
     /// 快速打开的输入框（⌘P）。
     Picker,
+    /// git mode 的窗口里本机仓库列表上方的搜索框（见 `app::git::home`）。
+    GitHome,
     /// 在文件中查找的对话框的查询输入框。
     SearchDialog,
     /// 在文件中查找的对话框的文件掩码输入框。

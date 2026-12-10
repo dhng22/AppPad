@@ -30,8 +30,6 @@ const SCATTERED: u32 = 1000;
 pub enum GitAnchor {
     /// 提交视图的分支行下方。
     Branch,
-    /// 铺满 git mode 窗口的本机仓库列表（见 `app::git::home`）。
-    Home,
     /// 提交视图的位置行下方。
     Location,
     /// 状态栏的分支名上方：侧栏收起、看着文件视图时也能切换分支和同步。
@@ -70,8 +68,6 @@ pub enum PickerPart {
 /// 选择面板最小、最大的宽度（逻辑像素）：平时和 Git 上下文的行一样宽，两边对齐。最小宽度放得下
 /// 较长的分支名和后面的时间；最大宽度与窗口内绘制的菜单相同，名字和右端的文字不至于隔得太远。
 const GIT_PICKER_WIDTH: (f32, f32) = (260.0, 420.0);
-/// git mode 铺满窗口的仓库列表最宽多少（逻辑像素）：宽窗口里名字和分支不隔得太远。
-const GIT_HOME_WIDTH: f32 = 760.0;
 /// 选择面板最多同时显示的行数（行）：分支常常成组展开，比文件列表多留一些行。
 const GIT_PICKER_ROWS: usize = 16;
 /// 选择面板和触发它的按钮之间的间距（逻辑像素）。
@@ -634,14 +630,6 @@ impl App {
             (self.overlays.picker.fold.as_ref())
                 .map_or(h, |fold| fold.clock.between(fold.before.height, h))
         };
-        // git mode 铺满窗口的仓库列表：占编辑区一栏（顶栏以下），列宽有上限、居中。
-        if self.overlays.picker.anchor == GitAnchor::Home {
-            let column = self.layout.editor;
-            let w = column.w.min(GIT_HOME_WIDTH);
-            let x = (column.x + (column.w - w) / 2.0).round();
-            self.layout.picker = Rect::new(x, column.y, w, column.h);
-            return;
-        }
         if self.picker_chooses_form_base() {
             let field = self.dialog_layout().base;
             let top = window.y + 8.0;

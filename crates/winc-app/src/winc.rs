@@ -1147,9 +1147,9 @@ impl Winc {
     /// 选出打开 `targets` 的窗口；返回 `Err(目录)` 时由调用方新建窗口，在其中打开该目录。
     ///
     /// - 有目录：开着它的窗口；没有时用停在开始页上的空窗口，在其中打开目录。
-    /// - 只有本机的文件：开着其所在目录的窗口，其次是已经开着这个文件的窗口、停在开始页上的空
-    ///   窗口；都没有时返回 `Err(None)`，单独开一个窗口（没有文件树，见 `App::has_file_tree`），
-    ///   不打开文件所在的目录。
+    /// - 只有本机的文件：开着其所在目录的窗口，其次是已经开着这个文件的窗口、note mode 的窗口、
+    ///   停在开始页上的空窗口；都没有时返回 `Err(None)`，单独开一个窗口（没有文件树，见
+    ///   `App::has_file_tree`），不打开文件所在的目录。
     /// - 只有远端主机上的文件：开着其所在目录的窗口，其次是当前窗口。
     /// - 没有目标：当前窗口。
     fn window_for(&mut self, targets: &[Target]) -> Result<WindowKey, Option<PathBuf>> {
@@ -1175,7 +1175,9 @@ impl Winc {
         if let (None, Some(file)) = (&folder, local) {
             let inside =
                 (self.shared.window_containing(file)).or_else(|| self.shared.window_showing(file));
-            return inside.or_else(|| self.blank_local_window()).ok_or(None);
+            // note mode 只有一个窗口：单独打开的文件都放进它（见 `Winc::mode_window`）。
+            let note = || self.mode_window(WindowMode::Note);
+            return (inside.or_else(note).or_else(|| self.blank_local_window())).ok_or(None);
         }
         let key = match (&folder, &file) {
             (Some(folder), _) => self.shared.window_with(&root(folder), None),

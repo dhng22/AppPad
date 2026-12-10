@@ -317,7 +317,7 @@ impl App {
     fn current_location_rows(&self) -> Vec<Place> {
         // git mode 的窗口列出本机的全部仓库。
         if self.git_mode() && self.git.location_all {
-            return self.git_home_rows();
+            return self.git_home_rows(self.overlays.picker.input.text());
         }
         let query = needle(self.overlays.picker.input.text());
         let searching = !query.is_empty();

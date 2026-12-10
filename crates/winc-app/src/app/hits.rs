@@ -90,6 +90,8 @@ pub struct Hits {
     ///
     /// 同一位置有两个区域时（最近列表的一行及其 ✕），✕ 排在前面。
     pub(crate) start: Vec<(Rect, StartAction)>,
+    /// git mode 的窗口里本机仓库列表上可以点的地方（搜索框、各行），绘制时记录。
+    pub(crate) git_home: Vec<(Rect, crate::app::git::home::GitHomeHit)>,
     /// 无法打开的文件的占位页上，各按钮的位置。
     pub(crate) placeholder: Vec<(Rect, PlaceholderAction)>,
     /// 已折叠行末尾 `⋯` 的可点击区域和行号，绘制时记录，点击后展开。
@@ -234,6 +236,7 @@ impl Hits {
             #[cfg(test)]
             name_hint,
             start,
+            git_home,
             placeholder,
             folded,
             long_lines,
@@ -303,6 +306,7 @@ impl Hits {
         }
         *markdown_numbers = 0.0;
         start.clear();
+        git_home.clear();
         *suggest_card = None;
         *search_preview = None;
         *suggest_doc = None;

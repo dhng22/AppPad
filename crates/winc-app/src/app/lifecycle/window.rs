@@ -373,12 +373,12 @@ impl App {
         // 浮层和焦点不分家：快捷键、点击把焦点挪到了其他位置（⌘F、⇧⌘F、⌃G、⌃Tab、点编辑区……）
         // 时面板、输入条跟着关掉。否则 Esc 和回车都到不了面板，面板会一直留在屏幕上。
         //
-        // git mode 铺满窗口的仓库列表就是窗口的内容，不关：焦点回到编辑区（关掉设置、对话框以后）
-        // 时交还给它。
+        // git mode 的窗口里本机仓库的列表没有编辑区：焦点回到编辑区（关掉设置、对话框、面板以后）
+        // 时交给列表的搜索框。
         if self.git_home_shown() && self.focus == Focus::Editor {
-            self.focus = Focus::Picker;
+            self.focus = Focus::GitHome;
         }
-        if self.overlays.picker.open && self.focus != Focus::Picker && !self.git_home_shown() {
+        if self.overlays.picker.open && self.focus != Focus::Picker {
             self.close_picker();
             return;
         }

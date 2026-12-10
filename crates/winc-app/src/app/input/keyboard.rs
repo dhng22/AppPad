@@ -203,6 +203,7 @@ impl App {
             Focus::Search | Focus::Replace => self.on_key_search(event, &base, cmd),
             Focus::Prompt => self.on_key_prompt(event, &base, cmd),
             Focus::Picker => self.on_key_picker(event, &base, cmd),
+            Focus::GitHome => self.on_key_git_home(event, &base, cmd),
             Focus::SearchDialog | Focus::SearchMask => self.on_key_search_dialog(event, &base, cmd),
             Focus::SearchDock => self.on_key_search_dock(&event.logical_key),
             // 设置浮层打开时已在上方处理，不会执行到这里。
@@ -1088,11 +1089,6 @@ impl App {
         }
 
         match &event.logical_key {
-            // git mode 铺满窗口的仓库列表不关，只清掉查询。
-            Key::Named(NamedKey::Escape) if self.git_home_shown() => {
-                self.git_home_escape();
-                return;
-            }
             Key::Named(NamedKey::Escape) => {
                 // 选择远端目录时先回到上一步（主机面板），再按一次才关闭。
                 if !self.remote_picker_back() {

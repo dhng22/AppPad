@@ -25,6 +25,7 @@ impl App {
             Focus::GlobalInclude => Some(&mut self.panels.global.include),
             Focus::GlobalExclude => Some(&mut self.panels.global.exclude),
             Focus::Picker => Some(&mut self.overlays.picker.input),
+            Focus::GitHome => Some(&mut self.git.machine.input),
             Focus::SearchDialog => Some(&mut self.search_dialog.query),
             Focus::SearchMask => Some(&mut self.search_dialog.mask),
             Focus::Setting => self.settings.editing.as_mut().map(|(_, field)| field),
@@ -72,6 +73,7 @@ impl App {
                 }
                 Focus::SearchDialog | Focus::SearchMask => self.search_dialog_changed(false),
                 Focus::Picker => self.picker_refresh(),
+                Focus::GitHome => self.git_home_query_changed(),
                 Focus::Prompt
                     if self.panels.name_input.is_none()
                         && self.bars.prompt_kind == PromptKind::GoTo =>

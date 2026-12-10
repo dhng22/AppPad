@@ -198,6 +198,22 @@ impl App {
             }
             return;
         }
+        // git mode 的窗口里本机仓库的列表。
+        if self.git_home_shown()
+            && self.git_home_parts().list.contains(x, y)
+            && !self.covered_by_overlay(x, y)
+        {
+            let dy = match delta {
+                MouseScrollDelta::LineDelta(_, lines) => -lines * 3.0 * crate::app::PICKER_ROW,
+                MouseScrollDelta::PixelDelta(p) => {
+                    let scale =
+                        (self.frame.renderer.as_ref()).map_or(1.0, |renderer| renderer.scale());
+                    -(p.y as f32) / scale
+                }
+            };
+            self.scroll_git_home(dy);
+            return;
+        }
         let wheel = move |app: &mut App| {
             if !app.wheel_zoom(delta, fresh) {
                 app.scroll_by_wheel(delta, true);

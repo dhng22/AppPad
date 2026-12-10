@@ -470,6 +470,7 @@ impl App {
                 self.commit_shown() && self.commit_compose_shown(),
                 &self.git.commit.message,
             ),
+            (Focus::GitHome, self.git_home_shown(), &self.git.machine.input),
         ];
 
         visible

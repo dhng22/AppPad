@@ -1,8 +1,9 @@
 //! git mode 的仓库列表（见 `App::git_mode`）：本机的全部仓库。
 //!
-//! 窗口没有打开仓库时列表铺满窗口（[`GitAnchor::Home`]）；打开了仓库时提交视图的位置行展开的也是
-//! 这份列表（[`GitAnchor::Location`]），选中一个就在这个窗口换成它。各行和位置选择器相同（见
-//! [`Place`]）。
+//! 窗口没有打开仓库时，编辑区一栏就是这份列表：上面一个搜索框，下面每个仓库一行（见
+//! `view::git::home`）。它是窗口自己的内容，不是浮层：顶栏照常拖动窗口，菜单、打开目录等命令照常
+//! 可用。打开了仓库以后，提交视图的位置行展开的位置选择器列出的也是这些仓库（见
+//! [`App::git_home_rows`]），选中一个就在这个窗口换成它。各行的写法和位置选择器相同（见 [`Place`]）。
 //!
 //! 仓库在后台查找（[`git::scan_machine`]），找到一批列出一批；找完以后再逐个读出分支、和上游
 //! 差的提交数和改动数。这个进程上次找到的仓库先列出来，之后开的 git mode 窗口不用从空列表等起。
@@ -12,13 +13,17 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use cpui_render::Rect;
 use winc_editor::git::{self, Status};
 use winc_i18n::t;
+use winit::event::KeyEvent;
+use winit::keyboard::{Key, NamedKey};
 
 use super::Cancel;
 use super::location_picker::Place;
 use crate::app::input::palette::{needle, rate};
-use crate::app::{App, CloseRequest, Focus, GitAnchor, UserEvent};
+use crate::app::{App, CloseRequest, Focus, UserEvent};
+use crate::field::TextField;
 use crate::layout::SidebarView;
 
 /// 从用户目录往下查找的层数：`~/Documents/Code/组/仓库` 在第 4 层，再留两层。
@@ -27,6 +32,16 @@ const DEPTH: usize = 6;
 const WAKE: Duration = Duration::from_millis(150);
 /// 读出的状态攒够这么多个就写入一次，列表上的分支一批批出现。
 const BATCH: usize = 8;
+/// 列表一栏的最大宽度（逻辑像素）：窗口再宽，一行的名字和分支也不隔得太远。
+const WIDTH: f32 = 760.0;
+/// 一行的高度（逻辑像素）。
+pub(crate) const GIT_HOME_ROW: f32 = 28.0;
+/// 搜索框的高度（逻辑像素）。
+const SEARCH: f32 = 30.0;
+/// 一栏离编辑区四边的距离（逻辑像素）。
+const PAD: f32 = 16.0;
+/// 搜索框和列表之间的距离（逻辑像素）。
+const GAP: f32 = 10.0;
 
 /// 这个进程最近一次找完的本机仓库（查找的是用户目录时）。
 static FOUND: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
@@ -45,7 +60,7 @@ struct Scan {
 /// 仓库列表的状态。
 #[derive(Default)]
 pub(crate) struct GitHome {
-    /// 列出的仓库，按名字排好。
+    /// 找到的全部仓库，按名字排好。
     pub(crate) repos: Vec<PathBuf>,
     /// 各行名字相对的目录：全部仓库共同的上级目录；为 `None` 时名字从用户目录（`~`）写起。
     base: Option<PathBuf>,
@@ -53,10 +68,34 @@ pub(crate) struct GitHome {
     scan: Arc<Mutex<Scan>>,
     /// 正在进行的查找和读取；都结束时为 `None`。
     running: Option<Cancel>,
-    /// 列表关掉以后是否要重新铺满窗口（见 [`App::git_home_closed`]）。
-    reopen: bool,
     /// 查找的起点；为空时是用户目录。测试中指定，不去查找真实的用户目录。
     pub(crate) roots: Vec<PathBuf>,
+    /// 列表上方搜索框里的查询（焦点为 [`Focus::GitHome`] 时编辑它）。
+    pub(crate) input: TextField,
+    /// 列出的各行：`repos` 中合乎查询的，顺序相同。
+    pub(crate) rows: Vec<Place>,
+    /// 选中的行（`rows` 的下标）：方向键移动，回车打开。
+    pub(crate) selected: usize,
+    /// 列表往下滚动的距离（逻辑像素）。
+    pub(crate) scroll: f32,
+}
+
+/// 仓库列表上可以点的地方，绘制时记下（见 `Hits::git_home`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GitHomeHit {
+    /// 搜索框。
+    Search,
+    /// 第几行（`GitHome::rows` 的下标）。
+    Row(usize),
+}
+
+/// 仓库列表各部分的位置（逻辑像素），见 [`App::git_home_parts`]。
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct GitHomeParts {
+    /// 搜索框。
+    pub(crate) search: Rect,
+    /// 各行所在的区域，放不下的行滚动。
+    pub(crate) list: Rect,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -93,37 +132,39 @@ fn label_of(base: Option<&Path>, repo: &Path, home: Option<&Path>) -> String {
 }
 
 impl App {
-    /// 是否该铺满窗口列出本机的仓库：git mode 的窗口还没有打开仓库。
-    pub(crate) fn git_home_wanted(&self) -> bool {
+    /// 本机仓库的列表是否铺在窗口里：git mode 的窗口还没有打开仓库。
+    pub(crate) fn git_home_shown(&self) -> bool {
         self.git_mode() && self.editor.workspace.is_none() && !self.window.hidden
     }
 
-    /// 本机仓库的列表是否正铺满窗口。
-    pub(crate) fn git_home_shown(&self) -> bool {
-        self.picker_lists_locations() && self.overlays.picker.anchor == GitAnchor::Home
-    }
-
-    /// 是否还在查找仓库或读取它们的状态：列表的搜索框右端转着加载图标。
+    /// 是否还在查找仓库或读取它们的状态：搜索框右端转着加载图标。
     pub(crate) fn git_home_loading(&self) -> bool {
         self.git.machine.running.is_some()
     }
 
-    /// 铺满窗口列出本机的仓库，同时在后台重新查找一次。
-    pub(crate) fn open_git_home(&mut self) {
-        self.open_places(true);
-        self.overlays.picker.anchor = GitAnchor::Home;
-        self.relayout();
+    /// 列表各部分的位置：占编辑区一栏（顶栏以下），宽度有上限、居中；搜索框在上，各行在下。
+    pub(crate) fn git_home_parts(&self) -> GitHomeParts {
+        let area = self.layout.editor;
+        let w = (area.w - 2.0 * PAD).clamp(0.0, WIDTH);
+        let x = (area.x + (area.w - w) / 2.0).round();
+        let search = Rect::new(x, area.y + PAD, w, SEARCH);
+        let top = search.bottom() + GAP;
+        let list = Rect::new(x, top, w, (area.bottom() - PAD - top).max(0.0));
+        GitHomeParts { search, list }
     }
 
-    /// 列表被关掉（Esc 以外，比如打开了命令面板又关掉）：还没有打开仓库时稍后重新铺满窗口。
-    pub(in crate::app) fn git_home_closed(&mut self) {
-        if !self.git_home_wanted() {
-            return;
+    /// 在窗口里列出本机的仓库（git mode 的窗口打开时、关掉仓库后），焦点放进搜索框，同时在后台
+    /// 重新查找一次。
+    pub(crate) fn open_git_home(&mut self) {
+        if self.overlays.picker.open {
+            self.close_picker();
         }
-        self.git.machine.reopen = true;
-        if let Some(proxy) = &self.link.proxy {
-            let _ = proxy.send_event(UserEvent::GitHome);
-        }
+        self.focus = Focus::GitHome;
+        self.git_home_scan();
+        self.git_home_refresh();
+        self.relayout();
+        self.reset_blink();
+        self.request_redraw();
     }
 
     /// 窗口关闭：停下查找。
@@ -131,17 +172,121 @@ impl App {
         if let Some(cancel) = self.git.machine.running.take() {
             cancel.cancel();
         }
-        self.git.machine.reopen = false;
     }
 
-    /// 列表铺满窗口时按 Esc：清掉查询，列表不关。
+    /// 按查询重新排出各行：选中的仓库还列着时仍选中它，否则选中第一行。
+    pub(in crate::app) fn git_home_refresh(&mut self) {
+        let home = &self.git.machine;
+        let chosen = home.rows.get(home.selected).map(|place| place.path.clone());
+        let rows = self.git_home_rows(self.git.machine.input.text());
+        let at = chosen.and_then(|path| rows.iter().position(|place| place.path == path));
+        self.git.machine.selected = at.unwrap_or(0);
+        self.git.machine.rows = rows;
+        self.git_home_clamp_scroll();
+        self.request_redraw();
+    }
+
+    /// 搜索框里的查询变了：从第一行列起。
+    pub(in crate::app) fn git_home_query_changed(&mut self) {
+        self.git.machine.rows.clear();
+        self.git.machine.scroll = 0.0;
+        self.git_home_refresh();
+    }
+
+    /// 按 Esc：清掉查询。
     pub(in crate::app) fn git_home_escape(&mut self) {
-        if !self.overlays.picker.input.text().is_empty() {
-            self.overlays.picker.input.set_text("");
-            self.picker_refresh();
-            self.relayout();
+        if !self.git.machine.input.text().is_empty() {
+            self.git.machine.input.set_text("");
+            self.git_home_query_changed();
         }
         self.request_redraw();
+    }
+
+    /// 搜索框有焦点时的按键：上下键（及 `⌃N`/`⌃P`、翻页键）移动选中的行，回车打开它，Esc 清掉
+    /// 查询，其余的编辑查询。
+    pub(in crate::app) fn on_key_git_home(&mut self, event: &KeyEvent, base: &str, cmd: bool) {
+        let ctrl = cfg!(target_os = "macos") && self.pointer.modifiers.control_key();
+        let page = self.git_home_page();
+        match &event.logical_key {
+            Key::Named(NamedKey::Escape) => self.git_home_escape(),
+            Key::Named(NamedKey::Enter) => self.git_home_accept(),
+            Key::Named(NamedKey::ArrowDown) => self.git_home_move(1),
+            Key::Named(NamedKey::ArrowUp) => self.git_home_move(-1),
+            Key::Named(NamedKey::PageDown) => self.git_home_move(page),
+            Key::Named(NamedKey::PageUp) => self.git_home_move(-page),
+            Key::Character(c) if ctrl && c.as_str() == "n" => self.git_home_move(1),
+            Key::Character(c) if ctrl && c.as_str() == "p" => self.git_home_move(-1),
+            _ => self.on_key_field(event, base, cmd),
+        }
+    }
+
+    /// 选中的行往下（`by` 为正）或往上移，停在两端，并滚到能看见它。
+    pub(in crate::app) fn git_home_move(&mut self, by: isize) {
+        let count = self.git.machine.rows.len() as isize;
+        if count == 0 {
+            return;
+        }
+        let at = (self.git.machine.selected as isize + by).clamp(0, count - 1);
+        self.git.machine.selected = at as usize;
+        self.git_home_reveal_selected();
+        self.request_redraw();
+    }
+
+    /// 列表一屏放得下的行数（至少一行）：翻页键移动的行数。
+    fn git_home_page(&self) -> isize {
+        (self.git_home_parts().list.h / GIT_HOME_ROW).floor().max(1.0) as isize
+    }
+
+    /// 滚动列表，让选中的行整行露出来。
+    fn git_home_reveal_selected(&mut self) {
+        let list = self.git_home_parts().list;
+        let top = self.git.machine.selected as f32 * GIT_HOME_ROW;
+        let scroll = &mut self.git.machine.scroll;
+        if top < *scroll {
+            *scroll = top;
+        } else if top + GIT_HOME_ROW > *scroll + list.h {
+            *scroll = top + GIT_HOME_ROW - list.h;
+        }
+        self.git_home_clamp_scroll();
+    }
+
+    /// 把滚动距离限制在列表的范围里：最后一行的下沿不离开列表的下沿。
+    fn git_home_clamp_scroll(&mut self) {
+        let list = self.git_home_parts().list;
+        let content = self.git.machine.rows.len() as f32 * GIT_HOME_ROW;
+        let most = (content - list.h).max(0.0);
+        self.git.machine.scroll = self.git.machine.scroll.clamp(0.0, most);
+    }
+
+    /// 滚轮、触控板在列表上滚动 `dy`（逻辑像素，正数往下）。
+    pub(in crate::app) fn scroll_git_home(&mut self, dy: f32) {
+        self.git.machine.scroll += dy;
+        self.git_home_clamp_scroll();
+        self.refresh_pointer_hover();
+        self.request_redraw();
+    }
+
+    /// 列表上的点击：搜索框里放置光标，点一行打开那个仓库。
+    pub(in crate::app) fn click_git_home(&mut self, hit: GitHomeHit, x: f32, y: f32) {
+        self.focus = Focus::GitHome;
+        match hit {
+            GitHomeHit::Search => self.click_field(x, y),
+            GitHomeHit::Row(row) => {
+                self.git.machine.selected = row;
+                self.git_home_accept();
+            }
+        }
+        self.reset_blink();
+        self.request_redraw();
+    }
+
+    /// 打开选中的那一行的仓库。
+    pub(in crate::app) fn git_home_accept(&mut self) {
+        let home = &self.git.machine;
+        let Some(path) = home.rows.get(home.selected).map(|place| place.path.clone()) else {
+            return;
+        };
+        self.git_open_repository(&path);
     }
 
     /// 在后台重新查找本机的仓库，找完再逐个读出它们的状态；正在进行的查找先取消。
@@ -220,8 +365,7 @@ impl App {
         });
     }
 
-    /// 收下后台查找、读取的进展（`UserEvent::GitHome`）：更新列表，结束时停下加载图标；列表被关
-    /// 掉过时重新铺满窗口。
+    /// 收下后台查找、读取的进展（`UserEvent::GitHome`）：更新列表，结束时停下加载图标。
     pub(in crate::app) fn take_git_home(&mut self) {
         let (found, scanned, done) = {
             let scan = lock(&self.git.machine.scan);
@@ -240,17 +384,11 @@ impl App {
         if done {
             self.git.machine.running = None;
         }
-        if std::mem::take(&mut self.git.machine.reopen)
-            && self.git_home_wanted()
-            && !self.overlays.picker.open
-            && self.overlays.form_dialog.is_none()
-        {
-            self.open_git_home();
-        }
         self.request_redraw();
     }
 
-    /// 换上仓库列表 `repos`：去重、按名字排好；列表开着时重新排出各行，选中的仓库不变。
+    /// 换上仓库列表 `repos`：去重、按名字排好；重新排出列表的各行（位置选择器开着时也是），选中的
+    /// 仓库不变。
     fn adopt_home_repositories(&mut self, mut repos: Vec<PathBuf>) {
         repos.sort();
         repos.dedup();
@@ -262,6 +400,7 @@ impl App {
         }
         self.git.machine.repos = repos;
         self.git.machine.base = base;
+        self.git_home_refresh();
         if self.picker_lists_locations() && self.git_mode() {
             let rows = self.overlays.picker.location_rows.as_deref();
             let chosen = rows.and_then(|rows| rows.get(self.overlays.picker.selected));
@@ -275,9 +414,10 @@ impl App {
         }
     }
 
-    /// 列表的各行：本机的仓库中名字或分支合乎查询的，当前打开的仓库打勾。
-    pub(in crate::app) fn git_home_rows(&self) -> Vec<Place> {
-        let query = needle(self.overlays.picker.input.text());
+    /// 本机的仓库中名字或分支合乎查询 `query` 的各行，当前打开的仓库打勾：铺在窗口里的列表用它
+    /// 自己搜索框里的查询，位置选择器用选择器的。
+    pub(in crate::app) fn git_home_rows(&self, query: &str) -> Vec<Place> {
+        let query = needle(query);
         let home = crate::app::workspace::picker::home_dir();
         let root = self.editor.root();
         let rows = self.git.machine.repos.iter().filter_map(|path| {

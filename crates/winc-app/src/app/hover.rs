@@ -18,6 +18,8 @@ pub enum Hover {
     Merge(git::merge::MergeTarget),
     /// 快速打开面板或位置浮窗中的一行，参数为结果的序号（从 0 起）。
     PickerRow(usize),
+    /// git mode 的窗口里本机仓库列表上的搜索框或一行。
+    GitHome(git::home::GitHomeHit),
     /// 在文件中查找的对话框中的部位。
     SearchDialog(workspace::search_dialog::DialogPart),
     /// 辅助栏的「搜索」标签中的部位。

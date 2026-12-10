@@ -54,16 +54,13 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
     let parts = picker_parts(app, rect);
-    // git mode 铺满窗口的仓库列表就是窗口的内容，直接画在编辑区一栏上，没有卡片。
-    if !app.git_home_shown() {
-        draw_card(
-            frame,
-            &app.palette,
-            rect,
-            RADIUS_POPUP,
-            app.palette.popup_bg,
-        );
-    }
+    draw_card(
+        frame,
+        &app.palette,
+        rect,
+        RADIUS_POPUP,
+        app.palette.popup_bg,
+    );
     draw_search(app, frame, parts.bar);
 
     let mut hits = Vec::new();
@@ -382,8 +379,8 @@ impl Line {
         marked_label(frame, app, size, at, &shown, &marked, color, self.clip);
     }
 
-    /// 同 [`Line::draw_name`]，`changes` 不为 0 时名字后面用强调色写出未提交的更改数（改动的
-    /// 文件数）；名字放不下时截短的是名字。
+    /// 同 [`Line::draw_name`]，`changes` 不为 0 时名字后面是未提交的更改数（改动的文件数）的徽标
+    /// （见 `view::git::home::draw_change_badge`）；名字放不下时截短的是名字。
     fn draw_counted_name(
         &self,
         app: &App,
@@ -398,17 +395,17 @@ impl Line {
             return;
         }
         let text = changes.to_string();
-        let count = frame.measure(Font::ui(app.fonts.ui_small), &text);
+        let count = super::home::badge_width(app, frame, &text);
         let room = (right - NAME_COUNT_GAP - count).max(x);
         self.draw_name(app, frame, (x, room), name, color);
         let width = frame.measure(Font::ui(app.fonts.ui), name).min(room - x);
         let ink = if self.selected {
             self.text
         } else {
-            app.palette.accent
+            super::home::change_ink(&app.palette)
         };
         let at = x + width + NAME_COUNT_GAP;
-        ui_text_small(frame, app, at, self.row, &text, ink, self.clip);
+        super::home::draw_change_badge(app, frame, (at, self.row), &text, ink, self.clip);
     }
 
     /// 在 `right` 左边绘制次要文字，把 `right` 移到文字左边。
