@@ -262,6 +262,7 @@ impl App {
             opening: crate::app::lifecycle::Opening {
                 cascade: None,
                 fullscreen: false,
+                size: None,
                 #[cfg(all(unix, not(target_os = "macos")))]
                 activation: None,
                 #[cfg(all(unix, not(target_os = "macos")))]
@@ -351,8 +352,8 @@ impl App {
             });
 
             let windows = proxy.clone();
-            crate::macos::add_window_menus(move |note| {
-                let _ = windows.send_event(UserEvent::NewWindow(note));
+            crate::macos::add_window_menus(move |mode| {
+                let _ = windows.send_event(UserEvent::NewWindow(mode));
             });
 
             let reopen = proxy.clone();

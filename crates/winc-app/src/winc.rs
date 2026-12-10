@@ -5,7 +5,7 @@
 //! 送回的按发出它的窗口（[`WindowKey`]），属于整个应用的事件交给当前窗口。每处理完一个事件，
 //! 本层统一办理跨窗口的事情：新建窗口、切到前台（[`Request`]）、同步设置、去掉关掉的窗口。
 
-mod note;
+mod mode;
 mod theme_watch;
 
 use std::cell::{Cell, RefCell};
@@ -24,7 +24,7 @@ use winit::window::{Window, WindowId};
 use winc_config::State;
 use winc_editor::Editor;
 
-use crate::app::{App, UserEvent, font_set};
+use crate::app::{App, UserEvent, WindowMode, font_set};
 use crate::bench::Bench;
 use crate::cli::Target;
 use crate::instance::{AppLock, Listener};
@@ -849,8 +849,10 @@ impl Winc {
             let fresh = windows().map(|(key, window)| (key, Arc::downgrade(window)));
             *self.shared.windows.borrow_mut() = fresh.collect();
         }
+        // git mode 的窗口不算：打开目录、文件时不切到它那里（见 `App::git_mode`）。
+        let listed = || self.windows.iter().filter(|slot| !slot.app.git_mode());
         let roots = || {
-            self.windows.iter().filter_map(|slot| {
+            listed().filter_map(|slot| {
                 let root = slot.app.editor.root()?;
                 Some((slot.key, root))
             })
@@ -868,7 +870,7 @@ impl Winc {
             *self.shared.roots.borrow_mut() = fresh.collect();
         }
         let extra = || {
-            self.windows.iter().flat_map(|slot| {
+            listed().flat_map(|slot| {
                 let workspace = slot.app.editor.workspace.as_ref();
                 let folders = workspace.map_or(&[][..], |w| w.extra_folders());
                 folders.iter().map(move |folder| (slot.key, folder))
@@ -884,16 +886,15 @@ impl Winc {
             let fresh = extra().map(|(key, folder)| (key, folder.clone()));
             *self.shared.extra.borrow_mut() = fresh.collect();
         }
-        let projects = || {
-            (self.windows.iter()).filter_map(|slot| slot.app.editor.workspace.as_ref()?.project())
-        };
+        let projects =
+            || listed().filter_map(|slot| slot.app.editor.workspace.as_ref()?.project());
         if !(self.shared.projects.borrow().iter()).eq(projects()) {
             let fresh = projects().map(Path::to_path_buf);
             *self.shared.projects.borrow_mut() = fresh.collect();
         }
         // 逐项比较，没有变化时不分配内存；耗时与各窗口打开的文档数成正比。
         let documents = || {
-            self.windows.iter().flat_map(|slot| {
+            listed().flat_map(|slot| {
                 let paths = slot.app.editor.documents.iter();
                 paths.filter_map(|doc| Some((slot.key, doc.path.as_deref()?)))
             })
@@ -926,10 +927,11 @@ impl Winc {
             for request in requests {
                 match request {
                     Request::NewWindow(folder) => {
-                        self.new_window(event_loop, folder, None, true);
+                        self.new_window(event_loop, folder, None, true, WindowMode::Normal);
                     }
                     Request::NewWindowFile(file) => {
-                        if let Some(key) = self.new_window(event_loop, None, None, true)
+                        if let Some(key) =
+                            self.new_window(event_loop, None, None, true, WindowMode::Note)
                             && let Some(app) = self.by_key(key)
                         {
                             app.enter_note_mode();
@@ -938,13 +940,13 @@ impl Winc {
                     }
                     Request::MoveToNewWindow(from, documents) => {
                         // 不能新建窗口（临时打开）时放回原来的窗口，文档不会丢。
-                        let key = self.new_window(event_loop, None, None, true);
+                        let key = self.new_window(event_loop, None, None, true, WindowMode::Normal);
                         if let Some(app) = self.by_key(key.unwrap_or(from)) {
                             app.adopt_documents(documents.take());
                         }
                     }
                     Request::RestoreWindow(folder) => {
-                        self.new_window(event_loop, Some(folder), None, false);
+                        self.new_window(event_loop, Some(folder), None, false, WindowMode::Normal);
                     }
                     Request::Focus(key, token) => {
                         if let Some(app) = self.by_key(key) {
@@ -986,7 +988,7 @@ impl Winc {
         // 不带目标再次启动：macOS 上切到当前窗口，与点击程序坞图标相同；其他系统上新建窗口。
         let empty = launch.targets.is_empty() && launch.diffs.is_empty();
         if empty && !cfg!(target_os = "macos") {
-            self.new_window(event_loop, None, launch.token, true);
+            self.new_window(event_loop, None, launch.token, true, WindowMode::Normal);
             if let Some(app) = self.active_key().and_then(|key| self.by_key(key)) {
                 app.raise();
             }
@@ -1036,7 +1038,7 @@ impl Winc {
                         }
                         Some(key)
                     }
-                    None => self.new_window(event_loop, Some(root.clone()), token.take(), true),
+                    None => self.new_window(event_loop, Some(root.clone()), token.take(), true, WindowMode::Normal),
                 }
             }
         };
@@ -1089,7 +1091,12 @@ impl Winc {
         let key = match self.window_for(&chosen) {
             Ok(key) => key,
             Err(folder) => {
-                self.new_window(event_loop, folder, token.take(), true);
+                // 单独打开的文件开在 note mode 的小窗口里（见 `App::note_mode`）。
+                let mode = match folder.is_none() && !targets.is_empty() {
+                    true => WindowMode::Note,
+                    false => WindowMode::Normal,
+                };
+                self.new_window(event_loop, folder, token.take(), true, mode);
                 let Some(key) = self.active_key() else {
                     return;
                 };
@@ -1123,7 +1130,7 @@ impl Winc {
         let key = match found.or_else(|| self.blank_window()) {
             Some(key) => key,
             None => {
-                self.new_window(event_loop, None, token.take(), true);
+                self.new_window(event_loop, None, token.take(), true, WindowMode::Normal);
                 let Some(key) = self.active_key() else {
                     return;
                 };
@@ -1220,6 +1227,7 @@ impl Winc {
         folder: Option<PathBuf>,
         token: Option<String>,
         cascade: bool,
+        mode: WindowMode,
     ) -> Option<WindowKey> {
         let folder = folder.map(|f| winc_editor::given_path(&f));
         if let Some(key) = folder
@@ -1238,8 +1246,9 @@ impl Winc {
             }
             return None;
         };
-        // 当前窗口处于全屏时，新窗口同样进入全屏。
-        let fullscreen = (self.windows.iter())
+        // 当前窗口处于全屏时，新窗口同样进入全屏；note mode、git mode 的小窗口除外。
+        let fullscreen = mode == WindowMode::Normal
+            && (self.windows.iter())
             .find(|slot| Some(slot.key) == self.active_key())
             .is_some_and(|slot| slot.app.is_fullscreen());
         // 关着的窗口在开始页上，拿来用，不再建一个。
@@ -1305,6 +1314,7 @@ impl Winc {
         app.backup.root = template.backup_root;
         app.opening.cascade = cascade;
         app.opening.fullscreen = fullscreen;
+        app.opening.size = mode.size();
         self.add(key, app);
         self.activate(key);
         let app = self.by_key(key)?;
@@ -1332,8 +1342,9 @@ impl Winc {
         let standalone = current
             .filter(|_| reopen)
             .and_then(|slot| slot.app.standalone_session());
+        // git mode 的窗口不恢复（见 `App::keeps_session`）。
         let others: Vec<PathBuf> = (self.windows.iter())
-            .filter(|slot| reopen && Some(slot.key) != active)
+            .filter(|slot| reopen && Some(slot.key) != active && slot.app.keeps_session())
             .filter_map(|slot| slot.app.session_key())
             .collect();
         let (_, result) = State::update(&path, &State::default(), |state| {
@@ -1364,7 +1375,7 @@ impl ApplicationHandler<Envelope> for Winc {
         match envelope.event {
             UserEvent::Launched(launch, answer) => self.launched(event_loop, *launch, answer),
             UserEvent::Opened(targets) => self.opened(event_loop, &targets),
-            UserEvent::NewWindow(note) => self.open_new_window(event_loop, note),
+            UserEvent::NewWindow(mode) => self.open_new_window(event_loop, mode),
             UserEvent::UpdateFound(version) => {
                 *self.shared.update.borrow_mut() = version;
                 for slot in &mut self.windows {

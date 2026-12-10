@@ -35,7 +35,7 @@ pub use web::{Forge, WebRepo};
 mod discover;
 pub use discover::{
     are_repositories, find_repositories, find_root, is_repository, nested_repositories,
-    scan_repositories,
+    scan_machine, scan_repositories,
 };
 mod history;
 mod line_counts;

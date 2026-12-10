@@ -49,6 +49,50 @@ fn scanning_finds_nested_repositories_within_the_depth() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 查找整台机器的仓库（git mode）：找到的仓库不再往里找，系统数据、媒体库、构建产物目录和隐藏
+/// 目录都跳过；每查完一个目录交出其中的仓库。
+#[test]
+fn scanning_the_machine_lists_top_level_repositories() {
+    let dir = crate::test_util::scratch("git-scan-machine");
+    let mark = |path: &str| {
+        let dot = dir.join(path).join(".git");
+        std::fs::create_dir_all(&dot).unwrap();
+        std::fs::write(dot.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    };
+    mark("Code/app");
+    mark("Code/app/vendored");
+    mark("Code/group/lib");
+    mark("Library/Caches/repo");
+    mark("Pictures/repo");
+    mark("Code/app2/build/out");
+    mark(".config/repo");
+
+    let scan = |depth| {
+        let mut batches = Vec::new();
+        scan_machine(std::slice::from_ref(&dir), depth, &Cancel::default(), |hits| batches.push(hits));
+        let mut names: Vec<PathBuf> = (batches.iter().flatten())
+            .map(|path| path.strip_prefix(&dir).unwrap().to_path_buf())
+            .collect();
+        names.sort();
+        (batches.len(), names)
+    };
+    assert_eq!(scan(1), (0, Vec::new()));
+    assert_eq!(scan(2), (1, vec![PathBuf::from("Code/app")]));
+    let (batches, names) = scan(4);
+    assert_eq!(batches, 2);
+    assert_eq!(
+        names,
+        [PathBuf::from("Code/app"), PathBuf::from("Code/group/lib")]
+    );
+
+    let cancelled = Cancel::default();
+    cancelled.cancel();
+    let mut any = false;
+    scan_machine(std::slice::from_ref(&dir), 4, &cancelled, |_| any = true);
+    assert!(!any);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 仓库里嵌套的另一个仓库（未被跟踪）不列为未跟踪的目录，记在 `nested` 中；普通的未跟踪目录照常
 /// 列出。
 #[test]

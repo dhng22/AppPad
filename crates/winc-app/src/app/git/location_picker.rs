@@ -138,10 +138,15 @@ impl App {
 
     /// 展开选择器并选中当前位置，同时在后台重新查找一次仓库；`all` 见
     /// [`GitState::location_all`](crate::app::git::GitState::location_all)。
+    ///
+    /// git mode 的窗口列出的是本机的全部仓库（见 `home` 模块），同样在后台重新查找。
     pub(in crate::app) fn open_places(&mut self, all: bool) {
         self.git.location_all = all;
         self.git_discover();
         self.git_scan_repositories();
+        if self.git_mode() && all {
+            self.git_home_scan();
+        }
         self.finish_name_input();
         self.overlays.picker.places = None;
         self.overlays.picker.branch_rows = None;
@@ -167,7 +172,7 @@ impl App {
     /// 打开提交视图并展开选择器：`all` 为真时列出各仓库，否则列出当前仓库的工作树。
     pub(in crate::app) fn switch_location(&mut self, all: bool) {
         let any = if all {
-            self.git.repositories.len() >= 2
+            self.git.repositories.len() >= 2 || self.git_mode()
         } else {
             self.git_has_worktrees()
         };
@@ -310,6 +315,10 @@ impl App {
 
     /// 排出位置选择器的各行。
     fn current_location_rows(&self) -> Vec<Place> {
+        // git mode 的窗口列出本机的全部仓库。
+        if self.git_mode() && self.git.location_all {
+            return self.git_home_rows();
+        }
         let query = needle(self.overlays.picker.input.text());
         let searching = !query.is_empty();
         let groups = (*self.location_groups()).clone();
@@ -573,6 +582,14 @@ impl App {
     /// 切换到位置 `place`：打开的目录里的仓库只换当前仓库，其余的（别处的工作树）在当前窗口打开
     /// 那个目录，文件树和编辑区跟着换。
     pub(in crate::app) fn go_to_place(&mut self, place: &Place) {
+        // git mode 的窗口在这里换成选中的仓库（见 `App::git_open_repository`）。
+        if self.git_mode() && self.git.location_all {
+            self.close_picker();
+            if !place.current {
+                self.git_open_repository(&place.path);
+            }
+            return;
+        }
         // 和失效的分支一样：点击弹出它能做的事。
         if place.missing {
             if place.worktree.is_some() {

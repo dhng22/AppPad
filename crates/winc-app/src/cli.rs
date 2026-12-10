@@ -298,12 +298,18 @@ pub(crate) fn names_folder(path: &std::path::Path) -> bool {
 /// 与官方 Winc 的 `winc://` 不同：两者同时安装时，系统按协议把链接交给各自的应用。
 pub const LINK_SCHEME: &str = "apppad";
 
-/// 链接 `url` 是否为 `apppad://note`（协议不区分大小写，末尾可以有 `/`）：新开 note mode 的
-/// 窗口（见 `App::note_mode`），Note 应用打开的就是它。
-pub fn is_note_link(url: &str) -> bool {
-    url.split_once("://").is_some_and(|(scheme, rest)| {
-        scheme.eq_ignore_ascii_case(LINK_SCHEME) && rest.trim_end_matches('/') == "note"
-    })
+/// 链接 `url` 要新开的窗口模式：`apppad://note` 是 note mode（Note 应用打开的就是它），
+/// `apppad://git` 是 git mode（Git 应用）；协议不区分大小写，末尾可以有 `/`。其他链接为 `None`。
+pub fn mode_link(url: &str) -> Option<crate::app::WindowMode> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case(LINK_SCHEME) {
+        return None;
+    }
+    match rest.trim_end_matches('/') {
+        "note" => Some(crate::app::WindowMode::Note),
+        "git" => Some(crate::app::WindowMode::Git),
+        _ => None,
+    }
 }
 
 /// 把 `apppad://file/<绝对路径>[:位置]` 链接解析为要打开的 [`Target`]，位置的写法见 [`goto`]。

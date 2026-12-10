@@ -59,6 +59,11 @@ impl App {
     /// `path` 可以是项目文件（见 [`super::project`]），按其第一个目录判断；该目录位于未连接的
     /// 远端主机时先连接，再打开项目。
     pub(in crate::app) fn open_folder(&mut self, path: &Path) {
+        // git mode 的窗口只打开仓库（见 `App::git_mode`）。
+        if self.git_mode() {
+            self.git_open_folder(path);
+            return;
+        }
         let Some((root, project)) = self.folder_target(path) else {
             return;
         };
@@ -168,6 +173,10 @@ impl App {
     ///
     /// `path` 为项目文件时打开项目；其第一个目录已在当前窗口打开时就地载入项目。
     pub(in crate::app) fn switch_folder(&mut self, path: &Path) {
+        if self.git_mode() {
+            self.git_open_folder(path);
+            return;
+        }
         let Some((folder, project)) = self.folder_target(path) else {
             return;
         };
@@ -250,6 +259,11 @@ impl App {
             self.update_state(move |state| state.rename_folder(&real, &root));
         }
         self.folder_opened();
+        // git mode 的窗口只有 Git 视图：不恢复这个目录在 normal mode 下的标签、终端和运行配置。
+        if self.git_mode() {
+            self.show_git_view();
+            return;
+        }
         self.focus = match self.panels.sidebar.view {
             SidebarView::Files => Focus::Tree,
             SidebarView::Search => Focus::GlobalQuery,
@@ -386,7 +400,7 @@ impl App {
     /// 打开目录时为应对进程异常中止而记下的 `last` 一并清除：之后再中止，下次启动是开始页。
     pub(in crate::app) fn close_folder_now(&mut self) {
         // `last` 是别的 winc 进程写的（指向别的目录）时不动，该进程异常中止后仍需用它恢复。
-        if let Some(root) = self.session_key() {
+        if let Some(root) = self.session_key().filter(|_| self.keeps_session()) {
             let files = self.take_recent_files();
             self.update_state(move |state| {
                 state.remember_files(&files);
@@ -446,6 +460,10 @@ impl App {
     /// 把当前项目（见 [`App::session_key`]）移到最近列表的最前面并立即写入状态文件，避免进程
     /// 异常中止后丢失。
     pub(crate) fn remember_workspace(&mut self) {
+        // git mode 打开的仓库不进最近列表，也不是下次启动时恢复的目录（见 `App::keeps_session`）。
+        if !self.keeps_session() {
+            return;
+        }
         let Some(root) = self.session_key() else {
             return;
         };
@@ -515,6 +533,9 @@ impl App {
     /// 下次启动显示开始页；只是 `last` 指向的目录正开在另一个窗口里时不清，那是它记下的。
     /// 目录的现场仍然记下，以后打开它时恢复标签和未保存的内容。
     pub(in crate::app) fn save_session(&mut self) {
+        if !self.keeps_session() {
+            return;
+        }
         let reopen = self.config.restore_folder != Some(false);
         let root = self.session_key();
         let open = self.link.shared.open_roots();
@@ -582,8 +603,9 @@ impl App {
     /// 现场的内容包括：有路径且仍在磁盘上的标签、有备份的未保存内容、书签、折叠的块、大纲里
     /// 收起的符号，以及当前标签。
     pub(in crate::app) fn remember_session(&mut self) {
-        // 上次的标签还没有恢复：这时记下的现场是空的，会盖掉要恢复的那一份。
-        if self.restoring_tabs() {
+        // 上次的标签还没有恢复：这时记下的现场是空的，会盖掉要恢复的那一份。git mode 的窗口不记
+        // 现场，同一仓库在 normal mode 下的现场不被它盖掉（见 `App::keeps_session`）。
+        if self.restoring_tabs() || !self.keeps_session() {
             return;
         }
         let places = self.places_now();

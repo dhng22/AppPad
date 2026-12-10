@@ -121,17 +121,18 @@ type OpenHandler = Box<dyn Fn(Vec<Target>) + Send + Sync>;
 
 static OPEN_HANDLER: OnceLock<OpenHandler> = OnceLock::new();
 
-/// 打开 `apppad://note` 链接时调用的回调（见 [`on_note_link`]）。
-type NoteHandler = Box<dyn Fn() + Send + Sync>;
+/// 打开 `apppad://note`、`apppad://git` 链接时调用的回调（见 [`on_mode_link`]）。
+type ModeHandler = Box<dyn Fn(crate::app::WindowMode) + Send + Sync>;
 
-static NOTE_HANDLER: OnceLock<NoteHandler> = OnceLock::new();
+static MODE_HANDLER: OnceLock<ModeHandler> = OnceLock::new();
 
-/// 打开 `apppad://note` 链接（Note 应用）时调用 `open`：新开一个 note mode 的窗口。
+/// 打开 `apppad://note`（Note 应用）、`apppad://git`（Git 应用）链接时以链接对应的模式调用
+/// `open`（见 [`crate::cli::mode_link`]）：新开一个这种模式的窗口。
 ///
 /// 和 [`on_open_files`] 一样，由链接启动时链接在启动完成之前就到了，必须在事件循环开始运行
 /// 之前登记，并在 [`on_open_files`] 之前（它装上接收链接的方法）。只有第一次调用生效。
-pub fn on_note_link(open: impl Fn() + Send + Sync + 'static) {
-    let _ = NOTE_HANDLER.set(Box::new(open));
+pub fn on_mode_link(open: impl Fn(crate::app::WindowMode) + Send + Sync + 'static) {
+    let _ = MODE_HANDLER.set(Box::new(open));
 }
 
 /// 文件或目录拖到程序坞的图标上、在文件管理器里用「打开方式 → winc」或「服务 → 在 Winc 中
@@ -163,37 +164,34 @@ extern "C-unwind" fn open_urls(
 ) {
     // SAFETY: `urls` 由 AppKit 传入，在整个调用期间有效（所有权归自动释放池），可为空；不为空时
     // 是元素均为 NSURL 的 NSArray，满足 `url_targets` 的要求。
-    let (targets, notes) = unsafe {
+    let (targets, modes) = unsafe {
         urls.as_ref()
-            .map(|urls| (url_targets(urls), note_links(urls)))
+            .map(|urls| (url_targets(urls), mode_links(urls)))
             .unwrap_or_default()
     };
     open_targets(targets);
-    if let Some(open) = NOTE_HANDLER.get() {
-        (0..notes).for_each(|_| open());
+    if let Some(open) = MODE_HANDLER.get() {
+        modes.into_iter().for_each(open);
     }
 }
 
-/// 数出 NSURL 数组中的 `apppad://note` 链接（见 [`crate::cli::is_note_link`]）。
+/// 按顺序取出 NSURL 数组中 `apppad://note`、`apppad://git` 链接对应的模式（见
+/// [`crate::cli::mode_link`]）。
 ///
 /// # Safety
 ///
 /// `urls` 必须是元素均为 NSURL 的有效 NSArray，且在调用期间有效。
-unsafe fn note_links(urls: &AnyObject) -> usize {
+unsafe fn mode_links(urls: &AnyObject) -> Vec<crate::app::WindowMode> {
     // SAFETY: 同 [`url_targets`]。
     unsafe {
         let count: usize = msg_send![urls, count];
         (0..count)
-            .filter(|&i| {
+            .filter_map(|i| {
                 let url: *mut AnyObject = msg_send![urls, objectAtIndex: i];
-                let Some(url) = url.as_ref() else {
-                    return false;
-                };
-                let text: *mut AnyObject = msg_send![url, absoluteString];
-                (text.as_ref().and_then(|text| rust_string(text)))
-                    .is_some_and(|text| crate::cli::is_note_link(&text))
+                let text: *mut AnyObject = msg_send![url.as_ref()?, absoluteString];
+                crate::cli::mode_link(&rust_string(text.as_ref()?)?)
             })
-            .count()
+            .collect()
     }
 }
 

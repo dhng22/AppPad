@@ -738,7 +738,8 @@ impl App {
     /// 窗口是否什么都没开：没有目录，标签至多是启动时新建、尚未修改的那个文件。
     pub(crate) fn is_blank(&self) -> bool {
         let unused = self.editor.documents.is_empty() || self.startup_file_index().is_some();
-        self.editor.root().is_none() && unused
+        // git mode 的窗口列着仓库，不是空的（见 `App::git_mode`）。
+        self.editor.root().is_none() && unused && !self.git_mode()
     }
 
     /// 循环切换标签：`forward` 为 `true` 时切到下一个，否则切到上一个；到两端后绕回。

@@ -253,6 +253,26 @@ impl Layout {
         }
     }
 
+    /// 让侧栏卡片占满窗口（状态栏以上），编辑区一栏收成右边缘上零宽的一条：git mode 的窗口
+    /// 打开了仓库、没有差异标签时只有 Git 视图（见 `App::git_mode`）。
+    pub fn fill_with_sidebar(&mut self) {
+        let m = ISLAND_MARGIN;
+        let body = self.status.y.max(0.0);
+        let width = self.window.w;
+        self.sidebar = Rect::new(m, m, (width - 2.0 * m).max(0.0), (body - m).max(0.0));
+        self.sidebar_header = Rect::new(m, TOP_BAR_END, self.sidebar.w, SIDEBAR_HEADER);
+        let below = self.sidebar_header.bottom();
+        self.tree = Rect::new(m, below, self.sidebar.w, (body - below).max(0.0));
+        self.splitter = Rect::default();
+        let right = (width - m).max(0.0);
+        self.top_bar = Rect::new(right, m, 0.0, TOP_BAR);
+        self.tabs = self.top_bar;
+        self.editor = Rect::new(right, TOP_BAR_END, 0.0, (body - TOP_BAR_END).max(0.0));
+        self.gutter = Rect::new(right, self.editor.y, 0.0, self.editor.h);
+        self.text = self.gutter;
+        self.search = Rect::default();
+    }
+
     /// 返回缩略图容纳的显示行数，包含底部部分可见的一行。
     pub fn minimap_visible_rows(&self) -> usize {
         (self.minimap.h / self.minimap_row_height).ceil() as usize

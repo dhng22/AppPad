@@ -363,6 +363,10 @@ impl App {
 
     /// 窗口要关了：记下它的大小和位置；有多个窗口时最后关闭的算数。
     pub(super) fn remember_window(&mut self) {
+        // note mode、git mode 的小窗口不记：下次开的普通窗口不会因此变小。
+        if self.window_mode() != crate::app::WindowMode::Normal {
+            return;
+        }
         if let Some(frame) = self.window_frame_now() {
             self.update_state(move |state| state.window = Some(frame));
         }

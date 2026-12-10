@@ -379,17 +379,25 @@ fn a_path_that_lost_its_trailing_backslash_gets_it_back() {
 
 /// `apppad://note` 新开 note mode 的窗口；不是打开文件的链接。
 #[test]
-fn the_note_link() {
+fn the_mode_links() {
+    use crate::app::WindowMode;
     for url in ["apppad://note", "APPPAD://note/", "apppad://note//"] {
-        assert!(super::is_note_link(url), "{url}");
+        assert_eq!(super::mode_link(url), Some(WindowMode::Note), "{url}");
+        assert_eq!(link(url), None);
+    }
+    for url in ["apppad://git", "AppPad://git/"] {
+        assert_eq!(super::mode_link(url), Some(WindowMode::Git), "{url}");
         assert_eq!(link(url), None);
     }
     for url in [
         "apppad://notes",
+        "apppad://github",
         "apppad://file/note",
+        "apppad://file/git",
         "winc://note",
+        "winc://git",
         "note",
     ] {
-        assert!(!super::is_note_link(url), "{url}");
+        assert_eq!(super::mode_link(url), None, "{url}");
     }
 }

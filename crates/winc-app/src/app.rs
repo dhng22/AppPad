@@ -55,6 +55,7 @@ pub(crate) use git::commit::{
     StashLine, SyncState, WorktreeLine,
 };
 pub use hover::Hover;
+pub use workspace::mode::WindowMode;
 pub(crate) use input::context_menu::{
     CHECK_COLUMN, ICON_COLUMN, MenuIcon, POPUP_PAD, PopupLevel, PopupMenu, PopupRow, folder_level,
 };
@@ -269,9 +270,10 @@ pub enum UserEvent {
     /// 处理方式同 [`UserEvent::Launched`]：由应用层决定在哪个窗口打开。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Opened(Vec<crate::cli::Target>),
-    /// 程序坞菜单中选择了「新建窗口」（`false`）或「Note Mode」（`true`，见 `App::note_mode`）。
+    /// 程序坞菜单中选择了「新建窗口」「Note Mode」「Git Mode」，或打开了 `apppad://note`、
+    /// `apppad://git` 链接：按 [`WindowMode`] 新开一个窗口。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    NewWindow(bool),
+    NewWindow(WindowMode),
     /// 提示框中选择切换到已打开参数所指目录的另一个窗口。
     FocusFolder(PathBuf),
     /// 保存磁盘上已被修改的文档时，提示框上选择了是否覆盖。
@@ -299,6 +301,8 @@ pub enum UserEvent {
     Reopen,
     /// 后台的 `git status` 已返回结果。
     GitStatus,
+    /// git mode 在后台查找本机的仓库、读取它们的状态有了进展（见 `app::git::home`）。
+    GitHome,
     /// 后台已取得某个文件在 Git 中的版本，可以打开差异。
     GitContent,
     /// 后台比较完了「未提交的更改」标签中的一段。
@@ -1046,6 +1050,7 @@ impl App {
     fn finished(&mut self, done: UserEvent) {
         match done {
             UserEvent::GitStatus => self.poll_git(),
+            UserEvent::GitHome => self.take_git_home(),
             UserEvent::GitContent => self.poll_git_content(),
             UserEvent::GitCombined => self.poll_combined(),
             UserEvent::GitCommit => self.poll_commit(),

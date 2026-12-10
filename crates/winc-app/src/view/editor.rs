@@ -112,7 +112,9 @@ fn draw_surface(app: &mut App, frame: &mut Frame<'_>) -> Option<usize> {
         app.preview.picture_cache = None;
         // 没有打开目录时显示开始页（打开、新建、最近目录）；打开了目录但没有标签时显示
         // 欢迎页（常用操作及其快捷键）。
-        if app.editor.workspace.is_none() {
+        if app.git_mode() && app.editor.workspace.is_none() {
+            // git mode 的窗口在这里铺着本机仓库的列表（见 `app::git::home`），没有开始页。
+        } else if app.editor.workspace.is_none() {
             workspace::start::draw(app, frame);
         } else if app.restoring_tabs() {
             let area = app.layout.editor;

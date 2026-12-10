@@ -39,8 +39,8 @@ const NAME_GAP: f32 = 8.0;
 /// 行右端文字（时间、上游）的右边比「⋯」按钮的右边缘让进的距离（逻辑像素）：和按钮里图标的
 /// 右侧差不多齐，不贴着底色的圆角。
 const META_PAD: f32 = 6.0;
-/// 名字后面的小圆点占的宽度（逻辑像素）：6 的间距加 5 的直径。
-const NAME_DOT_ROOM: f32 = 11.0;
+/// 名字和后面的更改数之间的间距（逻辑像素）。
+const NAME_COUNT_GAP: f32 = 6.0;
 /// 分组标题行的底色和内容从行的上沿往下让出的高度（逻辑像素）：分隔线画在这段的正中，它到
 /// 上一行底色的距离和到标题行底色的距离都是 3（各行的底色上下各缩 1）。
 const GROUP_GAP: f32 = 5.0;
@@ -54,13 +54,16 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
     let parts = picker_parts(app, rect);
-    draw_card(
-        frame,
-        &app.palette,
-        rect,
-        RADIUS_POPUP,
-        app.palette.popup_bg,
-    );
+    // git mode 铺满窗口的仓库列表就是窗口的内容，直接画在编辑区一栏上，没有卡片。
+    if !app.git_home_shown() {
+        draw_card(
+            frame,
+            &app.palette,
+            rect,
+            RADIUS_POPUP,
+            app.palette.popup_bg,
+        );
+    }
     draw_search(app, frame, parts.bar);
 
     let mut hits = Vec::new();
@@ -101,7 +104,14 @@ fn draw_search(app: &mut App, frame: &mut Frame<'_>, bar: Rect) {
         t!("git-branch-picker-placeholder")
     };
     let x = bar.x + TEXT_LEFT;
-    let area = Rect::new(x, field.y, (bar.right() - CONTENT - x).max(0.0), field.h);
+    let mut right = bar.right() - CONTENT;
+    // git mode 还在查找本机的仓库、读取它们的状态：搜索框右端转着加载图标。
+    if app.git_mode() && app.git.location_all && app.git_home_loading() {
+        let at = (right - 6.0, field.y + field.h / 2.0);
+        icons::spinner(frame, at, 5.0, icons::spin_turn(), p.text_dim, field);
+        right -= 12.0 + 6.0;
+    }
+    let area = Rect::new(x, field.y, (right - x).max(0.0), field.h);
     let mut input = std::mem::take(&mut app.overlays.picker.input);
     let caret = draw_bar_field(app, frame, area, &mut input, placeholder, focused);
     app.overlays.picker.input = input;
@@ -372,21 +382,24 @@ impl Line {
         marked_label(frame, app, size, at, &shown, &marked, color, self.clip);
     }
 
-    /// 同 [`Line::draw_name`]，`dotted` 时名字后面有一个小圆点，表示有未提交的更改。
-    fn draw_dotted_name(
+    /// 同 [`Line::draw_name`]，`changes` 不为 0 时名字后面用强调色写出未提交的更改数（改动的
+    /// 文件数）；名字放不下时截短的是名字。
+    fn draw_counted_name(
         &self,
         app: &App,
         frame: &mut Frame<'_>,
         (x, right): (f32, f32),
         name: &str,
         color: Color,
-        dotted: bool,
+        changes: usize,
     ) {
-        if !dotted {
+        if changes == 0 {
             self.draw_name(app, frame, (x, right), name, color);
             return;
         }
-        let room = (right - NAME_DOT_ROOM).max(x);
+        let text = changes.to_string();
+        let count = frame.measure(Font::ui(app.fonts.ui_small), &text);
+        let room = (right - NAME_COUNT_GAP - count).max(x);
         self.draw_name(app, frame, (x, room), name, color);
         let width = frame.measure(Font::ui(app.fonts.ui), name).min(room - x);
         let ink = if self.selected {
@@ -394,8 +407,8 @@ impl Line {
         } else {
             app.palette.accent
         };
-        let dot = Rect::new(x + width + 6.0, self.cy - 2.5, 5.0, 5.0);
-        frame.rect_clipped(dot, 2.5, ink, self.clip);
+        let at = x + width + NAME_COUNT_GAP;
+        ui_text_small(frame, app, at, self.row, &text, ink, self.clip);
     }
 
     /// 在 `right` 左边绘制次要文字，把 `right` 移到文字左边。
@@ -486,7 +499,11 @@ fn draw_location_rows(
     let rows = app.overlays.picker.location_rows.as_deref();
     let rows = rows.unwrap_or_default();
     if rows.is_empty() {
-        let none = if app.git.location_all {
+        let none = if app.git_mode() && app.git.location_all && app.git_home_loading() {
+            t!("git-home-scanning")
+        } else if app.git_mode() && app.git.location_all {
+            t!("git-home-empty")
+        } else if app.git.location_all {
             t!("git-location-picker-empty")
         } else {
             t!("git-worktree-picker-empty")
@@ -502,7 +519,8 @@ fn draw_location_rows(
 
 /// 绘制第 `i` 行的一个位置，和分支行的结构相同：名字、右端一段淡色文字，操作都在选中行的「⋯」里。
 ///
-/// 当前位置打勾，右端写分支和与上游的差异，目录已不在的写明；有未提交的更改时名字后面有小圆点。
+/// 当前位置打勾，右端先写与上游的差异、最后是分支，目录已不在的写明；有未提交的更改时名字后面
+/// 写出更改数。git mode 的仓库列表也是这样的行（见 `app::git::home`）。
 fn draw_place_row(
     app: &App,
     frame: &mut Frame<'_>,
@@ -520,37 +538,44 @@ fn draw_place_row(
         .then(|| line.draw_more(app, frame, i, hits))
         .flatten();
     let state = app.place_state(&place.path);
+    // 选中、悬停的行右端是「⋯」按钮，分支名和提交数让到它左边，不被它替换掉。
     if let Some(at) = more {
-        right = at + NAME_GAP;
-    } else if place.missing {
+        right = at;
+    }
+    if place.missing {
         line.draw_meta(app, frame, &mut right, t!("git-worktree-missing"));
     } else {
-        // 分支名后跟着和上游差的提交数；放不下时截短的是分支名。
+        // 和上游差的提交数在前，分支名在最右端；放不下时截短的是分支名。
         let size = app.fonts.ui_small;
         let counts = track::counts(state.ahead, state.behind);
-        let mut room = line.row.w * 0.45;
+        let space = frame.measure(Font::ui(size), " ");
+        let counted = match counts.is_empty() {
+            true => 0.0,
+            false => track::width(frame, size, &counts) + space,
+        };
+        let head = state.head.as_deref().unwrap_or_default();
+        let room = (line.row.w * 0.45 - counted).max(0.0);
+        let shown = ellipsize(frame, head, size, room);
+        line.draw_meta(app, frame, &mut right, &shown);
         if !counts.is_empty() {
+            if !shown.is_empty() {
+                right -= space;
+            }
             right -= track::width(frame, size, &counts);
             track::draw(frame, app, (right, line.row), &counts, line.clip, |side| {
                 line.count_ink(app, side)
             });
-            let space = frame.measure(Font::ui(size), " ");
-            right -= space;
-            room -= space + track::width(frame, size, &counts);
         }
-        let head = state.head.as_deref().unwrap_or_default();
-        let shown = ellipsize(frame, head, size, room.max(0.0));
-        line.draw_meta(app, frame, &mut right, &shown);
     }
     let color = if place.missing { line.dim } else { line.text };
-    let dotted = !place.missing && state.changes > 0;
-    line.draw_dotted_name(
+    let changes = if place.missing { 0 } else { state.changes };
+    line.draw_counted_name(
         app,
         frame,
         (text, right - NAME_GAP),
         &place.label,
         color,
-        dotted,
+        changes,
     );
 }
 

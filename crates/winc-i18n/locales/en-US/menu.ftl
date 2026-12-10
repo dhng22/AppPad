@@ -22,6 +22,7 @@ menu-window-minimize = Minimize
 menu-window-zoom = Zoom
 menu-window-bring-all-to-front = Bring All to Front
 menu-dock-note-mode = Note Mode
+menu-dock-git-mode = Git Mode
 
 ## Status bar menus
 

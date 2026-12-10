@@ -151,15 +151,35 @@ impl App {
 
     /// 窗口是否有文件树：开着目录时才有。
     ///
-    /// 没有目录的窗口（单独打开的文件、开始页）只是在看几个文件，没有可浏览的：没有文件树、提交
-    /// 视图和侧栏开关，侧栏只在跨打开的文件搜索（`⇧⌘F`）时出现。
-    pub(crate) fn has_file_tree(&self) -> bool {
-        self.editor.root().is_some()
+    /// 当前能用的侧栏视图：文件、搜索，Git 模块开着且目录在仓库里时再加提交。
+    pub(crate) fn sidebar_views(&self) -> Vec<crate::layout::SidebarView> {
+        // git mode 的窗口只有 Git 视图（见 `App::git_mode`）。
+        if self.git_mode() {
+            return vec![crate::layout::SidebarView::Commit];
+        }
+        // 没有文件树的窗口只有搜索（见 `App::has_file_tree`）。
+        if !self.has_file_tree() {
+            return vec![crate::layout::SidebarView::Search];
+        }
+        let mut views = crate::layout::BASE_VIEWS.to_vec();
+        if self.git.root.is_some() {
+            views.push(crate::layout::SidebarView::Commit);
+        }
+        views
     }
 
-    /// 顶栏上是否有侧栏开关：有文件树，或侧栏正开着（搜索），可以收起。
+    /// 没有目录的窗口（单独打开的文件、开始页）只是在看几个文件，没有可浏览的：没有文件树、提交
+    /// 视图和侧栏开关，侧栏只在跨打开的文件搜索（`⇧⌘F`）时出现。
+    ///
+    /// git mode 的窗口（见 `App::git_mode`）开着仓库时也没有：窗口里只有 Git 视图。
+    pub(crate) fn has_file_tree(&self) -> bool {
+        self.editor.root().is_some() && !self.git_mode()
+    }
+
+    /// 顶栏上是否有侧栏开关：有文件树，或侧栏正开着（搜索），可以收起。git mode 的窗口没有：
+    /// 侧栏就是 Git 视图，一直开着。
     pub(crate) fn sidebar_button_shown(&self) -> bool {
-        self.has_file_tree() || self.panels.sidebar.visible
+        !self.git_mode() && (self.has_file_tree() || self.panels.sidebar.visible)
     }
 
     /// 没有文件树的窗口（见 [`Self::has_file_tree`]）中侧栏开着文件树或提交视图时直接收起，没有
@@ -422,8 +442,9 @@ impl App {
     /// 显示或隐藏时保留终端及其输入框的焦点。其他情况下，显示时焦点交给当前侧栏视图，
     /// 隐藏时焦点回到编辑区。
     pub(in crate::app) fn toggle_sidebar(&mut self) {
-        // 没有文件树的窗口：侧栏只在搜索时出现，这时可以收起，但不能打开。
-        if !self.has_file_tree() && !self.panels.sidebar.visible {
+        // 没有文件树的窗口：侧栏只在搜索时出现，这时可以收起，但不能打开。git mode 的窗口里侧栏
+        // 就是 Git 视图，不收起。
+        if self.git_mode() || (!self.has_file_tree() && !self.panels.sidebar.visible) {
             return;
         }
         self.set_sidebar(!self.panels.sidebar.visible);

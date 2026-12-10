@@ -208,8 +208,10 @@ impl App {
     }
 
     /// 是否显示状态栏（`statusBar`）。
+    ///
+    /// git mode 的窗口（见 `App::git_mode`）没有状态栏：分支、同步都在 Git 视图里。
     pub(crate) fn status_bar_shown(&self) -> bool {
-        self.config.status_bar != Some(false)
+        self.config.status_bar != Some(false) && !self.git_mode()
     }
 
     /// 返回从本窗口打开的新窗口的位置（外框左上角，物理像素）和本窗口的缩放比例：比本窗口往
@@ -370,7 +372,13 @@ impl App {
         }
         // 浮层和焦点不分家：快捷键、点击把焦点挪到了其他位置（⌘F、⇧⌘F、⌃G、⌃Tab、点编辑区……）
         // 时面板、输入条跟着关掉。否则 Esc 和回车都到不了面板，面板会一直留在屏幕上。
-        if self.overlays.picker.open && self.focus != Focus::Picker {
+        //
+        // git mode 铺满窗口的仓库列表就是窗口的内容，不关：焦点回到编辑区（关掉设置、对话框以后）
+        // 时交还给它。
+        if self.git_home_shown() && self.focus == Focus::Editor {
+            self.focus = Focus::Picker;
+        }
+        if self.overlays.picker.open && self.focus != Focus::Picker && !self.git_home_shown() {
             self.close_picker();
             return;
         }
@@ -430,8 +438,12 @@ impl App {
             self.gutter_width(),
             status_height,
         );
-        // 没有侧栏开关时（没有文件树的窗口，见 `App::has_file_tree`）标签从开关的位置开始。
-        if !self.sidebar_button_shown() {
+        // git mode 的窗口打开了仓库、没有差异标签时，Git 视图占满窗口（见 `App::git_mode`）。
+        if self.git_fills_window() {
+            self.layout.fill_with_sidebar();
+            self.layout.sidebar_button = Rect::default();
+        } else if !self.sidebar_button_shown() {
+            // 没有侧栏开关时（没有文件树的窗口，见 `App::has_file_tree`）标签从开关的位置开始。
             let button = std::mem::take(&mut self.layout.sidebar_button);
             let tabs = &mut self.layout.tabs;
             let x = (self.layout.top_bar.x + crate::theme::TAB_INSET).max(button.x);
@@ -1124,8 +1136,9 @@ pub struct WindowState {
     ///
     /// macOS 上关闭窗口不退出应用，点击程序坞中的图标时重新显示窗口。
     pub(crate) hidden: bool,
-    /// 窗口是否为 note mode 开的（见 `App::note_mode`）；打开目录、关闭窗口时清除。
-    pub(in crate::app) note: bool,
+    /// 窗口的模式（见 [`crate::app::WindowMode`]）：note mode 在打开目录、关闭窗口时回到
+    /// normal mode，git mode 在关闭窗口时回到 normal mode。
+    pub(in crate::app) mode: crate::app::WindowMode,
     /// 窗口正常显示（未最大化、全屏或最小化）时的大小和位置，关闭时记录。
     ///
     /// 最小化期间不更新；从最小化的窗口打开新窗口时按该位置错开（见 `App::cascade_from`）。
@@ -1170,7 +1183,7 @@ impl Default for WindowState {
             controls: false,
             focused: true,
             hidden: false,
-            note: false,
+            mode: crate::app::WindowMode::Normal,
             frame: None,
             frame_due: None,
             occluded: false,

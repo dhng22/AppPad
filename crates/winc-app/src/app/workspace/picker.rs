@@ -242,6 +242,7 @@ impl App {
             self.set_hover(crate::app::Hover::None);
             self.update_cursor_icon();
         }
+        self.git_home_closed();
 
         self.relayout();
         self.request_redraw();

@@ -32,7 +32,8 @@ impl App {
         let context_y = header.bottom();
         let branch = Rect::new(inner_x, context_y, inner_w, CONTEXT_ROW);
         // 仓库按钮在上下文一行的左端，选择面板从这一行下面展开，和各行同宽。
-        let location = (self.git.repositories.len() >= 2).then_some(branch);
+        // git mode 的窗口总有：从这里换到本机的其他仓库。
+        let location = (self.git.repositories.len() >= 2 || self.git_mode()).then_some(branch);
         let banner = (self.commit_banner_height() > 0.0).then(|| {
             let rect = Rect::new(inner_x, branch.bottom() + SIDEBAR_GAP, inner_w, BANNER_H);
             let w = BANNER_ABORT_W.min(rect.w);

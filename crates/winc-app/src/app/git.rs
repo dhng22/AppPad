@@ -14,6 +14,7 @@ pub(super) mod commit;
 mod diffs;
 pub(super) mod fetch;
 pub(crate) mod form;
+pub(crate) mod home;
 mod line_counts;
 pub(crate) mod location_picker;
 pub(crate) mod log;
@@ -297,6 +298,8 @@ pub(crate) struct GitState {
     scanned: Arc<Mutex<Option<ScannedRepositories>>>,
     /// 正在运行的深层查找；重新查找时取消。
     scan_running: Option<Cancel>,
+    /// git mode 列出的本机仓库（见 `home` 模块）。
+    pub(crate) machine: home::GitHome,
     /// 没有当前仓库时，查找进行期间是否又报告了 `.git` 的出现或重新扫描；查找结束后再查找一次。
     scan_again: bool,
     /// 共用的 `git`（[`SharedGit`]），第一次使用时在后台查找。
@@ -442,6 +445,7 @@ impl Default for GitState {
             summaries_running: None,
             scanned: Arc::default(),
             scan_running: None,
+            machine: home::GitHome::default(),
             scan_again: false,
             tool: SharedGit::default(),
             status: None,
@@ -589,8 +593,10 @@ impl GitState {
 
 impl App {
     /// Git 模块是否已开启。
+    ///
+    /// git mode 的窗口（见 `App::git_mode`）总是开着。
     pub(crate) fn git_enabled(&self) -> bool {
-        self.config.git_enabled.unwrap_or(false)
+        self.config.git_enabled.unwrap_or(false) || self.git_mode()
     }
 
     /// 在打开的目录下查找仓库的层数（`git.repositoryScanDepth`）。
@@ -957,12 +963,13 @@ impl App {
         self.retarget_logs();
         // 不再位于仓库中时提交视图不可用，切换回文件树；焦点位于提交视图时同样移出，
         // 否则键入的文字会进入不可见的输入框。
+        // git mode 的窗口只有 Git 视图，留在那里写明原因（见 `App::git_mode`）。
         if self.git.root.is_none() {
-            if self.panels.sidebar.view == SidebarView::Commit {
+            if self.panels.sidebar.view == SidebarView::Commit && !self.git_mode() {
                 self.set_sidebar_view(SidebarView::Files);
             }
             if matches!(self.focus, Focus::CommitMessage | Focus::CommitList) {
-                self.focus = if self.editor.active.is_some() {
+                self.focus = if self.editor.active.is_some() || self.git_mode() {
                     Focus::Editor
                 } else {
                     Focus::Tree

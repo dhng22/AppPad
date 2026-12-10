@@ -464,6 +464,10 @@ impl App {
                 self.close_all_terminal_tabs();
                 self.set_terminal_open(false);
                 self.close_folder_now();
+                // git mode 的窗口回到本机仓库的列表。
+                if self.git_mode() {
+                    self.open_git_home();
+                }
             }
         }
         self.relayout();
@@ -476,7 +480,6 @@ impl App {
     /// 关闭而删除），关闭所有标签和目录，隐藏窗口。以后从最近列表打开该目录时，标签和未保存的
     /// 内容都恢复。
     fn close_window_now(&mut self) {
-        self.leave_note_mode();
         self.vim_persist();
         self.remember_window();
         self.stage_closed_workspace();
@@ -490,6 +493,9 @@ impl App {
         }
         self.close_settings();
         self.leave_lsp();
+        // 关着的窗口以后拿来用时是 normal mode 的开始页；记窗口大小、现场时还要按原来的模式。
+        self.close_git_home();
+        self.leave_window_mode();
         self.hide_window();
     }
 

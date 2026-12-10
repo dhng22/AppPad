@@ -1088,6 +1088,11 @@ impl App {
         }
 
         match &event.logical_key {
+            // git mode 铺满窗口的仓库列表不关，只清掉查询。
+            Key::Named(NamedKey::Escape) if self.git_home_shown() => {
+                self.git_home_escape();
+                return;
+            }
             Key::Named(NamedKey::Escape) => {
                 // 选择远端目录时先回到上一步（主机面板），再按一次才关闭。
                 if !self.remote_picker_back() {

@@ -22,6 +22,7 @@ menu-window-minimize = 最小化
 menu-window-zoom = 缩放
 menu-window-bring-all-to-front = 前置全部窗口
 menu-dock-note-mode = 笔记模式
+menu-dock-git-mode = Git 模式
 
 ## 状态栏菜单
 

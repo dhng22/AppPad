@@ -27,7 +27,7 @@ mod window_menu;
 
 pub use app_menu::{
     add_install_command_menu, add_release_notes_menu, add_settings_menu, intercept_quit,
-    on_menu_command, on_note_link, on_open_files, on_reopen, suspend_menu_shortcuts,
+    on_menu_command, on_mode_link, on_open_files, on_reopen, suspend_menu_shortcuts,
 };
 pub use command_menus::{
     CommandItem, CommandMenu, CommandMenuKind, on_command_menus, set_command_menus,

@@ -31,6 +31,7 @@ mod log;
 mod log_details;
 mod log_filters;
 mod merge;
+mod mode;
 mod module;
 mod panel;
 mod question;

@@ -158,6 +158,10 @@ impl App {
             CloseTab if self.git_panel_focused() => {
                 self.close_panel_log(self.git.panel.at);
             }
+            // git mode 的窗口里没有标签时只剩 Git 视图：⌘W 关掉窗口（见 `App::git_mode`）。
+            CloseTab if self.git_mode() && self.editor.active.is_none() => {
+                self.request_close_window();
+            }
             CloseTab => {
                 if let Some(index) = self.editor.active {
                     self.close_tab(index);
@@ -200,6 +204,8 @@ impl App {
             }
             SwitchTab => self.switch_tab(true),
             SwitchTabBack => self.switch_tab(false),
+            // git mode 的窗口关掉仓库后回到本机仓库的列表。
+            CloseFolder if self.git_mode() => self.git_home_back(),
             CloseFolder => self.close_folder(),
             // 只有一个窗口，关闭窗口就是退出，未保存的内容按退出的流程备份或询问。
             CloseWindow => self.request_close_window(),
@@ -805,7 +811,14 @@ impl App {
             Action::RunConfiguration if self.editor.root().is_none() => return false,
             // 没有文件树的窗口（见 `App::has_file_tree`）：文件树、提交视图不可用，侧栏只能收起
             // 开着的搜索；这些键交给其他控件。
-            Action::ShowFiles | Action::ShowCommit if !self.has_file_tree() => return false,
+            Action::ShowFiles if !self.has_file_tree() => return false,
+            // git mode 的窗口打开了仓库时只有 Git 视图，其余的视图、终端、运行等都没有。
+            Action::ShowCommit if self.git_mode() => return self.editor.root().is_some(),
+            Action::ShowCommit if !self.has_file_tree() => return false,
+            Action::CloseFolder if self.git_mode() => return self.editor.root().is_some(),
+            action if self.git_mode() && crate::app::workspace::mode::git_mode_hides(action) => {
+                return false;
+            }
             Action::ToggleSidebar | Action::FocusSidebar
                 if !self.has_file_tree() && !self.panels.sidebar.visible =>
             {

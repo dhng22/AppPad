@@ -14,6 +14,25 @@ const SCAN_DEEP_ENTRIES: usize = 65_536;
 const SCAN_SKIPPED: [&str; 4] = ["node_modules", "target", "vendor", "__pycache__"];
 /// [`find_repositories`] 最多查看的目录项数（个，取自调参）：放着大量文件的目录不拖慢打开。
 const SCAN_ENTRIES: usize = 4096;
+/// [`scan_machine`] 最多查看的目录项数（个）：整个用户目录在几秒内查完，又不至于在放着海量文件
+/// 的目录里一直读下去。
+const MACHINE_ENTRIES: usize = 400_000;
+/// [`scan_machine`] 除了 [`SCAN_SKIPPED`] 以外不进入的目录：系统和应用的数据、媒体库（读取其中
+/// 一些会弹出隐私授权），以及更多的依赖和构建产物目录。
+const MACHINE_SKIPPED: [&str; 12] = [
+    "Library",
+    "Applications",
+    "Pictures",
+    "Movies",
+    "Music",
+    "Public",
+    "build",
+    "dist",
+    "Pods",
+    "DerivedData",
+    "venv",
+    "site-packages",
+];
 
 /// 判断 `candidates` 中的各目录是不是仓库的根目录，结果与 `candidates` 一一对应。
 ///
@@ -125,6 +144,56 @@ pub fn scan_repositories(dir: &Path, depth: usize, cancel: &Cancel) -> Vec<PathB
     }
     found.sort();
     found
+}
+
+/// 在本机的目录 `roots` 下按层查找仓库，最深 `depth` 层：列出一台机器上的全部仓库（git mode）。
+///
+/// 和 [`scan_repositories`] 不同，找到的仓库不再往里找（嵌套的仓库和子模块不列出），另外跳过
+/// [`MACHINE_SKIPPED`] 中的目录，额度为 [`MACHINE_ENTRIES`]。同样跳过隐藏目录，不跟随符号链接。
+/// 每查完一个目录，把其中找到的仓库交给 `found`（没有时不调用），调用方可以边找边列出；取消时
+/// 停下。
+pub fn scan_machine(
+    roots: &[PathBuf],
+    depth: usize,
+    cancel: &Cancel,
+    mut found: impl FnMut(Vec<PathBuf>),
+) {
+    let mut level = roots.to_vec();
+    let mut budget = MACHINE_ENTRIES;
+    for _ in 0..depth {
+        let mut next = Vec::new();
+        for parent in &level {
+            if cancel.is_cancelled() || budget == 0 {
+                return;
+            }
+            let Ok(entries) = winc_backend::fs::read_dir(parent) else {
+                continue;
+            };
+            let mut candidates = Vec::new();
+            for entry in entries.flatten().take(budget) {
+                budget -= 1;
+                let name = entry.name.to_string_lossy();
+                let skipped = name.starts_with('.')
+                    || SCAN_SKIPPED.contains(&name.as_ref())
+                    || MACHINE_SKIPPED.contains(&name.as_ref());
+                if !skipped && entry.kind.is_dir() {
+                    candidates.push(entry.path());
+                }
+            }
+            let repositories = are_repositories(&candidates);
+            let mut hits = Vec::new();
+            for (path, is_repo) in candidates.into_iter().zip(repositories) {
+                match is_repo {
+                    true => hits.push(path),
+                    false => next.push(path),
+                }
+            }
+            if !hits.is_empty() {
+                found(hits);
+            }
+        }
+        level = next;
+    }
 }
 
 /// 从 `entries` 中挑出嵌套的仓库并移除：未跟踪的目录中有 `.git` 时，`git status` 把该仓库当作

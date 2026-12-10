@@ -48,6 +48,22 @@ impl ApplicationHandler<UserEvent> for App {
             })
         });
         let frame = cascade.or(saved);
+        // note mode、git mode 的窗口用自己的小尺寸，位置仍按上面的错开（没有时由系统决定）。
+        let frame = match self.opening.size.take() {
+            Some((width, height)) => Some(WindowFrame {
+                width,
+                height,
+                maximized: false,
+                ..frame.unwrap_or(WindowFrame {
+                    position: None,
+                    width,
+                    height,
+                    scale: 1.0,
+                    maximized: false,
+                })
+            }),
+            None => frame,
+        };
         let screens = screens(event_loop);
         let placed = frame.map_or_else(|| place_default(&screens), |f| place(&f, &screens));
         let (width, height) = (placed.width, placed.height);
@@ -561,6 +577,7 @@ impl App {
             }
             UserEvent::ReleaseNotes(notes) => self.show_release_notes(notes),
             done @ (UserEvent::GitStatus
+            | UserEvent::GitHome
             | UserEvent::GitContent
             | UserEvent::GitCombined
             | UserEvent::GitCommit

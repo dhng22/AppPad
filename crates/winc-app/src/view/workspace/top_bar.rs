@@ -262,7 +262,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
         });
         ghosts.fold(last, f32::max).max(0.0)
     };
-    let new_tab = if overflow {
+    // git mode 的窗口不新建文件（见 `App::git_mode`）：标签栏上只有差异等标签，没有新建按钮。
+    let new_tab = if app.git_mode() {
+        Rect::default()
+    } else if overflow {
         Rect::new(view.right() + 6.0, button_y, BUTTON, BUTTON)
     } else {
         Rect::new(area.x + content + trailing, button_y, BUTTON, BUTTON)
@@ -417,15 +420,17 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
         frame.with_opacity(rest, |frame| fade(frame, right, p.editor_bg, false));
     }
 
-    draw_button(
-        frame,
-        p,
-        new_tab,
-        area,
-        app.pointer.hover == Hover::NewTab,
-        app.overlays.menu_button == Some(MenuButton::NewTab),
-    );
-    icons::plus(frame, center(new_tab), 9.0, p.text_muted, area);
+    if new_tab.w > 0.0 {
+        draw_button(
+            frame,
+            p,
+            new_tab,
+            area,
+            app.pointer.hover == Hover::NewTab,
+            app.overlays.menu_button == Some(MenuButton::NewTab),
+        );
+        icons::plus(frame, center(new_tab), 9.0, p.text_muted, area);
+    }
     if let Some(list) = list {
         // 菜单打开时按钮显示为按下状态。
         let open = app.overlays.menu_button == Some(MenuButton::TabList);

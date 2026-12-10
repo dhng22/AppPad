@@ -13,9 +13,9 @@ const MOD_CONTROL: usize = 1 << 18;
 /// `NSEventModifierFlagCommand`：`NSEventModifierFlags` 中的 ⌘。
 const MOD_COMMAND: usize = 1 << 20;
 
-/// 程序坞菜单里「新建窗口」（参数为 `false`）或「Note Mode」（`true`）被选中时调用的回调；只在
-/// 主线程上设置和调用。
-type NewWindowHandler = Box<dyn Fn(bool) + Send + Sync>;
+/// 程序坞菜单里「新建窗口」「Note Mode」「Git Mode」被选中时调用的回调，参数是新窗口的模式；
+/// 只在主线程上设置和调用。
+type NewWindowHandler = Box<dyn Fn(crate::app::WindowMode) + Send + Sync>;
 
 static NEW_WINDOW_HANDLER: OnceLock<NewWindowHandler> = OnceLock::new();
 
@@ -38,12 +38,16 @@ const NEW_WINDOW_ACTION: &CStr = c"wincNewWindow:";
 /// 程序坞菜单里「Note Mode」的动作名：新开一个 note mode 的窗口（见 `App::note_mode`）。
 const NOTE_MODE_ACTION: &CStr = c"wincNoteMode:";
 
+/// 程序坞菜单里「Git Mode」的动作名：新开一个 git mode 的窗口（见 `App::git_mode`）。
+const GIT_MODE_ACTION: &CStr = c"wincGitMode:";
+
 /// 在菜单栏上加「窗口」菜单（进入全屏幕 ⌃⌘F、最小化 ⌘M、缩放、全部前置，下面是 `AppKit` 列出
-/// 的各窗口和窗口平铺项），并在程序坞菜单里加「新建窗口」和「Note Mode」，选中时调用 `open`
-/// （参数为是否 note mode）。
+/// 的各窗口和窗口平铺项），并在程序坞菜单里加「新建窗口」「Note Mode」和「Git Mode」，选中时以
+/// 新窗口的模式调用 `open`。
 ///
 /// 必须在事件循环开始之后（`winit` 已建好菜单和应用委托）调用；只有第一次调用生效。
-pub fn add_window_menus(open: impl Fn(bool) + Send + Sync + 'static) {
+pub fn add_window_menus(open: impl Fn(crate::app::WindowMode) + Send + Sync + 'static) {
+    use crate::app::WindowMode;
     if NEW_WINDOW_HANDLER.set(Box::new(open)).is_err() {
         return;
     }
@@ -51,14 +55,21 @@ pub fn add_window_menus(open: impl Fn(bool) + Send + Sync + 'static) {
     /// 实现 `- (void)wincNewWindow:(id)sender`：程序坞菜单中「新建窗口」的动作。
     extern "C-unwind" fn new_window(_this: *mut AnyObject, _cmd: Sel, _sender: *mut AnyObject) {
         if let Some(open) = NEW_WINDOW_HANDLER.get() {
-            open(false);
+            open(WindowMode::Normal);
         }
     }
 
     /// 实现 `- (void)wincNoteMode:(id)sender`：程序坞菜单中「Note Mode」的动作。
     extern "C-unwind" fn note_mode(_this: *mut AnyObject, _cmd: Sel, _sender: *mut AnyObject) {
         if let Some(open) = NEW_WINDOW_HANDLER.get() {
-            open(true);
+            open(WindowMode::Note);
+        }
+    }
+
+    /// 实现 `- (void)wincGitMode:(id)sender`：程序坞菜单中「Git Mode」的动作。
+    extern "C-unwind" fn git_mode(_this: *mut AnyObject, _cmd: Sel, _sender: *mut AnyObject) {
+        if let Some(open) = NEW_WINDOW_HANDLER.get() {
+            open(WindowMode::Git);
         }
     }
 
@@ -78,6 +89,7 @@ pub fn add_window_menus(open: impl Fn(bool) + Send + Sync + 'static) {
     };
     add_method(delegate, NEW_WINDOW_ACTION, new_window);
     add_method(delegate, NOTE_MODE_ACTION, note_mode);
+    add_method(delegate, GIT_MODE_ACTION, git_mode);
     type DockMenuImp = extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> *mut AnyObject;
     // SAFETY: `DockMenuImp` 的签名与类型编码 `@@:@` 一致：返回对象（@），参数依次为 self（@）、
     // _cmd（:）、NSApplication（@）。两者同为 `extern "C-unwind"` 函数指针，大小相同。返回的菜单
@@ -171,7 +183,7 @@ pub fn add_window_menus(open: impl Fn(bool) + Send + Sync + 'static) {
             let () = msg_send![menu, release];
         }
 
-        // 程序坞菜单：「新建窗口」「Note Mode」，上面由 `AppKit` 列出各窗口。
+        // 程序坞菜单：「新建窗口」「Note Mode」「Git Mode」，上面由 `AppKit` 列出各窗口。
         let Some(menu) = new_menu("") else {
             return;
         };
@@ -179,6 +191,7 @@ pub fn add_window_menus(open: impl Fn(bool) + Send + Sync + 'static) {
         let items = [
             (winc_i18n::t!("cmd-new-window"), NEW_WINDOW_ACTION),
             (winc_i18n::t!("menu-dock-note-mode"), NOTE_MODE_ACTION),
+            (winc_i18n::t!("menu-dock-git-mode"), GIT_MODE_ACTION),
         ];
         for (title, action) in items {
             let item = add_item(menu, title, Sel::register(action), "");

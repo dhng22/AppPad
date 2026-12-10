@@ -22,7 +22,7 @@ pub(super) mod files;
 pub(super) mod folders;
 pub(super) mod global;
 pub(super) mod loading;
-pub(super) mod note;
+pub(crate) mod mode;
 pub(super) mod outline;
 pub(crate) mod panes;
 pub(crate) mod picker;

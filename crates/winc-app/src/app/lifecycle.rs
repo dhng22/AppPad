@@ -93,6 +93,9 @@ pub(crate) struct Opening {
     pub(crate) cascade: Option<((f64, f64), f64)>,
     /// 窗口创建并显示后是否进入全屏（来源窗口处于全屏时），使用一次。
     pub(crate) fullscreen: bool,
+    /// 新窗口内容区的大小（逻辑像素），代替记下的大小，使用一次：note mode、git mode 的窗口是
+    /// 小窗口（见 [`crate::app::WindowMode::size`]）。
+    pub(crate) size: Option<(f64, f64)>,
     /// 待使用的激活令牌（见 [`App::set_activation`]）。
     #[cfg(all(unix, not(target_os = "macos")))]
     activation: Option<winit::window::ActivationToken>,
