@@ -34,11 +34,12 @@ impl ApplicationHandler<UserEvent> for App {
             .map_or(crate::layout::PRODUCT_NAME, |w| w.name.as_str());
         let saved = self.saved_window_frame();
         // 从已有窗口打开的新窗口使用记录的大小（没有记录时使用默认大小），位置相对来源窗口向
-        // 右下方偏移。偏移后的位置与记录的位置都按当前显示器校验，不在任何显示器上时由系统决定。
+        // 右下方偏移；记下的窗口是最大化的时同样最大化，不开成一个小窗口。偏移后的位置与记录的
+        // 位置都按当前显示器校验，不在任何显示器上时由系统决定。
         let cascade = self.opening.cascade.take().map(|(at, scale)| WindowFrame {
             position: Some(at),
             scale,
-            maximized: false,
+            maximized: saved.is_some_and(|saved| saved.maximized),
             ..saved.unwrap_or(WindowFrame {
                 position: None,
                 width: DEFAULT_WIDTH,

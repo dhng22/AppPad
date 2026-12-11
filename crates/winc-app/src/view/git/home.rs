@@ -4,6 +4,7 @@
 //! 一行的写法和位置选择器的行相同：名字后面是未提交的更改数，右端先是和上游差的提交数，最右是
 //! 分支；放不下时截短的是分支名，其次是名字。选中的行是强调色实底，鼠标所在的行浅浅一层底色。
 
+use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
 
 use winc_i18n::t;
@@ -177,10 +178,17 @@ pub(in crate::view) fn draw_change_badge(
     let h = BADGE_H.min(row.h);
     let top = row.y + ((row.h - h) / 2.0).round();
     let badge = Rect::new(x.round(), top, badge_width(app, frame, count), h);
-    let radius = h / 2.0;
-    frame.within(clip, |frame| {
-        let inner = frame.covered(badge.inset(1.0, 1.0), radius - 1.0);
-        frame.rect_except(badge, radius, ink, inner);
-    });
+    // 一像素宽的细框：两条横线连着两端的半圆，线的中心落在像素中间。
+    let (x0, y0) = (badge.x + 0.5, badge.y + 0.5);
+    let (w, h) = (badge.w - 1.0, badge.h - 1.0);
+    let r = h / 2.0;
+    let (left, right, middle) = (x0 + r, x0 + w - r, y0 + r);
+    let outline = [
+        Stroke::Line(left, y0, right, y0),
+        Stroke::Line(left, y0 + h, right, y0 + h),
+        Stroke::Arc(left, middle, r, FRAC_PI_2, 3.0 * FRAC_PI_2),
+        Stroke::Arc(right, middle, r, -FRAC_PI_2, FRAC_PI_2),
+    ];
+    frame.stroke(&outline, 1.0, ink, clip);
     ui_text_small(frame, app, badge.x + BADGE_PAD, row, count, ink, clip);
 }

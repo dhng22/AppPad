@@ -106,16 +106,40 @@ impl App {
         }
     }
 
-    /// 离开 note mode：打开了目录。git mode 不变。
+    /// 离开 note mode：打开了目录。git mode 不变。窗口换回普通窗口的大小（见
+    /// [`Self::fit_normal_window`]）。
     pub(in crate::app) fn leave_note_mode(&mut self) {
         if self.window.mode == WindowMode::Note {
             self.window.mode = WindowMode::Normal;
+            self.fit_normal_window(true);
         }
     }
 
-    /// 窗口关闭（隐藏后重新显示时回到开始页）：回到 normal mode。
+    /// 窗口关闭（隐藏后重新显示时回到开始页）：回到 normal mode，下次显示时是普通窗口的大小。
     pub(in crate::app) fn leave_window_mode(&mut self) {
-        self.window.mode = WindowMode::Normal;
+        if self.window.mode != WindowMode::Normal {
+            self.window.mode = WindowMode::Normal;
+            self.fit_normal_window(false);
+        }
+    }
+
+    /// 回到 normal mode 的窗口换回记下的普通窗口的大小（note mode、git mode 的窗口是小窗口）；
+    /// `maximize` 为真且记下的窗口是最大化的时同样最大化（隐藏着的窗口不最大化，免得被显示出来）。
+    /// 全屏的窗口不动。
+    pub(in crate::app) fn fit_normal_window(&mut self, maximize: bool) {
+        let Some(frame) = self.saved_window_frame() else {
+            return;
+        };
+        if self.is_fullscreen() {
+            return;
+        }
+        if let Some(window) = &self.window.handle {
+            let size = winit::dpi::LogicalSize::new(frame.width, frame.height);
+            let _ = window.request_inner_size(size);
+            if maximize && frame.maximized {
+                window.set_maximized(true);
+            }
+        }
     }
 
     /// Git 视图是否占满窗口：git mode 的窗口打开了仓库，没有差异等标签。有标签时 Git 视图在
